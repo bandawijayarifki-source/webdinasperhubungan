@@ -14,7 +14,7 @@ export default function CaraMelaporPage() {
     {
       no: "2",
       title: "Pilih Kategori Pengaduan",
-      desc: "Tentukan kategori yang sesuai seperti Parkir Liar & Bahu Jalan, Pungutan & Juru Parkir, Rambu & Marka Jalan, APILL, atau Angkutan & Terminal.",
+      desc: "Tentukan kategori yang sesuai seperti Parkir Liar & Bahu Jalan, Jukir Liar & Pungutan Parkir, atau Angkutan & Area Terminal.",
     },
     {
       no: "3",
@@ -33,8 +33,8 @@ export default function CaraMelaporPage() {
     },
     {
       no: "6",
-      title: "Kirim & Pantau Nomor Tiket",
-      desc: "Simpan nomor tiket unik (contoh: LPB-2026-00412) untuk melacak perkembangan penanganan hingga selesai dan tervalidasi.",
+      title: "Kirim & Pantau Nomor Laporan",
+      desc: "Simpan nomor laporan unik (contoh: LPB-2026-00412) untuk melacak perkembangan penanganan hingga selesai dan tervalidasi.",
     },
   ];
 
@@ -116,7 +116,7 @@ export default function CaraMelaporPage() {
         <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm text-slate-700">
             <CheckCircle2 className="w-5 h-5 text-[#21865B]" />
-            <span>Sudah pernah melapor? Cek perkembangan tiket Anda sekarang.</span>
+            <span>Sudah pernah melapor? Cek perkembangan laporan Anda sekarang.</span>
           </div>
           <Link href="/lacak" className="text-sm font-bold text-[#245A91] hover:underline">
             Buka Halaman Lacak Laporan →

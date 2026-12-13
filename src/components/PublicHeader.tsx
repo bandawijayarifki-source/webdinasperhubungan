@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  LayoutDashboard,
   LogOut,
   Menu,
   ShieldCheck,
@@ -12,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { DualBrandLockup } from "./BrandLogos";
-import { CitizenUser } from "@/lib/types";
+import { AdminUser, CitizenUser } from "@/lib/types";
 
 const NAV_ITEMS = [
   { href: "/", label: "Beranda" },
@@ -28,6 +29,7 @@ export function PublicHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<CitizenUser | null>(null);
+  const [admin, setAdmin] = useState<AdminUser | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -40,6 +42,7 @@ export function PublicHeader() {
         .then((data) => {
           if (active) {
             setUser(data.user ?? null);
+            setAdmin(data.admin ?? null);
             setLoaded(true);
           }
         })
@@ -75,6 +78,8 @@ export function PublicHeader() {
   const handleLogout = async () => {
     await fetch("/api/auth/me", { method: "DELETE" });
     setUser(null);
+    setAdmin(null);
+    window.dispatchEvent(new Event("laporparkir:user-updated"));
     router.push("/");
     router.refresh();
   };
@@ -96,11 +101,10 @@ export function PublicHeader() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`px-2.5 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors ${
-                      isActive
+                    className={`px-2.5 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors ${isActive
                         ? "bg-[#EAF3FB] text-[#173B67] font-semibold"
                         : "text-slate-600 hover:text-[#173B67] hover:bg-slate-100"
-                    }`}
+                      }`}
                   >
                     {item.label}
                   </Link>
@@ -109,35 +113,51 @@ export function PublicHeader() {
             </nav>
 
             <div className="hidden md:flex items-center gap-2 shrink-0">
-              {user ? (
-                <div className="flex items-center gap-1.5">
-                  <Link
-                    href="/profil"
-                    className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#EAF3FB] text-[#173B67] text-sm font-semibold hover:bg-blue-100 transition-colors whitespace-nowrap"
-                  >
-                    {user.avatar_url ? (
-                      <img
-                        src={user.avatar_url}
-                        alt={user.nama || "Foto profil"}
-                        className="w-6 h-6 rounded-full object-cover border border-blue-200 shrink-0"
-                      />
-                    ) : (
-                      <UserCheck className="w-4 h-4 text-[#21865B] shrink-0" />
-                    )}
-                    <span className="max-w-[120px] truncate">
-                      {user.nama || user.no_hp}
-                    </span>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#C43D3D] hover:bg-red-50 transition-colors cursor-pointer whitespace-nowrap"
-                    title="Keluar akun"
-                  >
-                    <LogOut className="w-4 h-4 shrink-0" />
-                    <span>Keluar</span>
-                  </button>
-                </div>
+              {admin && (
+                <Link
+                  href="/admin"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+                    pathname.startsWith("/admin")
+                      ? "bg-[#173B67] text-[#F2C230] shadow-xs"
+                      : "bg-[#EAF3FB] text-[#173B67] border border-blue-200 hover:bg-blue-100"
+                  }`}
+                  title={`${admin.nama} (${admin.role_label})`}
+                >
+                  <LayoutDashboard className="w-4 h-4 shrink-0" />
+                  <span>Panel Admin</span>
+                </Link>
+              )}
+
+              {user && (
+                <Link
+                  href="/profil"
+                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#EAF3FB] text-[#173B67] text-sm font-semibold hover:bg-blue-100 transition-colors whitespace-nowrap"
+                >
+                  {user.avatar_url ? (
+                    <img
+                      src={user.avatar_url}
+                      alt={user.nama || "Foto profil"}
+                      className="w-6 h-6 rounded-full object-cover border border-blue-200 shrink-0"
+                    />
+                  ) : (
+                    <UserCheck className="w-4 h-4 text-[#21865B] shrink-0" />
+                  )}
+                  <span className="max-w-[120px] truncate">
+                    {user.nama || user.no_hp}
+                  </span>
+                </Link>
+              )}
+
+              {user || admin ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#C43D3D] hover:bg-red-50 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Keluar akun"
+                >
+                  <LogOut className="w-4 h-4 shrink-0" />
+                  <span>Keluar</span>
+                </button>
               ) : (
                 <Link
                   href="/login"
@@ -147,13 +167,15 @@ export function PublicHeader() {
                 </Link>
               )}
 
-              <button
-                type="button"
-                onClick={handleBuatPengaduan}
-                className="px-3.5 py-2 rounded-lg bg-[#173B67] hover:bg-[#245A91] text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Buat Pengaduan
-              </button>
+              {!pathname.startsWith("/admin") && (
+                <button
+                  type="button"
+                  onClick={handleBuatPengaduan}
+                  className="px-3.5 py-2 rounded-lg bg-[#173B67] hover:bg-[#245A91] text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Buat Pengaduan
+                </button>
+              )}
             </div>
 
             <button
@@ -179,11 +201,10 @@ export function PublicHeader() {
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileOpen(false)}
-                    className={`px-3 py-2 rounded-lg text-sm font-medium ${
-                      isActive
+                    className={`px-3 py-2 rounded-lg text-sm font-medium ${isActive
                         ? "bg-[#EAF3FB] text-[#173B67] font-semibold"
                         : "text-slate-700 hover:bg-slate-100"
-                    }`}
+                      }`}
                   >
                     {item.label}
                   </Link>
@@ -205,46 +226,57 @@ export function PublicHeader() {
               </Link>
             </nav>
 
-            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
-              {user ? (
-                <>
-                  <Link
-                    href="/profil"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex-1 text-center px-4 py-2.5 rounded-lg bg-[#EAF3FB] text-[#173B67] text-sm font-semibold"
-                  >
-                    Profil & Riwayat ({user.nama || user.no_hp})
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileOpen(false);
-                      handleLogout();
-                    }}
-                    className="px-4 py-2.5 rounded-lg border border-red-200 text-[#C43D3D] text-sm font-semibold"
-                  >
-                    Keluar
-                  </button>
-                </>
+            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row flex-wrap gap-2">
+              {admin && (
+                <Link
+                  href="/admin"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex-1 text-center px-4 py-2.5 rounded-lg bg-[#173B67] text-[#F2C230] text-sm font-bold"
+                >
+                  Panel Admin ({admin.nama})
+                </Link>
+              )}
+              {user && (
+                <Link
+                  href="/profil"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex-1 text-center px-4 py-2.5 rounded-lg bg-[#EAF3FB] text-[#173B67] text-sm font-semibold"
+                >
+                  Profil & Riwayat ({user.nama || user.no_hp})
+                </Link>
+              )}
+              {user || admin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    handleLogout();
+                  }}
+                  className="px-4 py-2.5 rounded-lg border border-red-200 text-[#C43D3D] text-sm font-semibold"
+                >
+                  Keluar
+                </button>
               ) : (
                 <Link
                   href="/login"
                   onClick={() => setMobileOpen(false)}
                   className="flex-1 text-center px-4 py-2.5 rounded-lg border border-[#245A91] text-[#245A91] text-sm font-semibold"
                 >
-                  Login Masyarakat
+                  Masuk Portal
                 </Link>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  handleBuatPengaduan();
-                }}
-                className="flex-1 px-4 py-2.5 rounded-lg bg-[#173B67] text-white text-sm font-semibold"
-              >
-                Buat Pengaduan
-              </button>
+              {!pathname.startsWith("/admin") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    handleBuatPengaduan();
+                  }}
+                  className="flex-1 px-4 py-2.5 rounded-lg bg-[#173B67] text-white text-sm font-semibold"
+                >
+                  Buat Pengaduan
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -283,7 +315,7 @@ export function PublicHeader() {
             <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-3 flex items-start gap-2.5 text-xs text-amber-900">
               <AlertTriangle className="w-4 h-4 text-[#D98B16] shrink-0 mt-0.5" />
               <span>
-                Pelacakan tiket tetap dapat dilakukan tanpa login melalui menu{" "}
+                Pelacakan laporan tetap dapat dilakukan tanpa login melalui menu{" "}
                 <strong>Lacak Laporan</strong>.
               </span>
             </div>
@@ -308,7 +340,7 @@ export function PublicHeader() {
                 onClick={() => setShowAuthModal(false)}
                 className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold text-center transition-colors"
               >
-                Lacak Tiket
+                Lacak Laporan
               </Link>
             </div>
           </div>

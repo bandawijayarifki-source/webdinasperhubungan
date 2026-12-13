@@ -65,9 +65,9 @@ export default function KontakPage() {
             <div className="space-y-3">
               <h2 className="font-bold text-[#173B67] text-lg">Pilih Kanal Layanan yang Sesuai</h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Untuk laporan kejadian parkir liar, juru parkir, rambu, marka, atau lampu lalu
-                lintas, gunakan <strong>Portal Web LAPORPARKIR BL</strong> agar langsung mendapat
-                nomor tiket otomatis.
+                Untuk laporan kejadian parkir liar, jukir liar, atau angkutan dan area terminal,
+                gunakan <strong>Portal Web LAPORPARKIR BL</strong> agar langsung mendapat nomor
+                laporan otomatis.
               </p>
               <div className="space-y-2">
                 <Link

@@ -300,7 +300,7 @@ export default function ProfilPage() {
               Pelacakan, Riwayat &amp; Profil
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              Pantau perjalanan tiket pengaduan atau kelola laporan dan data diri Anda.
+              Pantau perjalanan laporan pengaduan atau kelola laporan dan data diri Anda.
             </p>
           </div>
 
@@ -310,7 +310,7 @@ export default function ProfilPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-semibold text-[#173B67] hover:bg-slate-50"
             >
               <Search className="w-4 h-4" />
-              <span>Lacak Tiket Publik</span>
+              <span>Lacak Laporan Publik</span>
             </Link>
             <button
               type="button"

@@ -106,7 +106,7 @@ export function HomeClient({
     if (e) e.preventDefault();
     const target = (overrideTicket ?? ticketInput).trim().toUpperCase();
     if (!target) {
-      setTrackError("Masukkan nomor tiket pengaduan terlebih dahulu.");
+      setTrackError("Masukkan nomor laporan pengaduan terlebih dahulu.");
       return;
     }
     setTicketInput(target);
@@ -117,7 +117,7 @@ export function HomeClient({
       const data = await res.json();
       if (!res.ok) {
         setTracked(null);
-        setTrackError(data.error || "Tiket tidak ditemukan.");
+        setTrackError(data.error || "Laporan tidak ditemukan.");
       } else {
         setTracked(data.publicSummary);
       }
@@ -133,7 +133,7 @@ export function HomeClient({
   const stageItems = tracked
     ? [
         {
-          label: "Menunggu & Verifikasi",
+          label: "Laporan Diterima",
           sub: tracked.timeline[0]
             ? new Date(tracked.timeline[0].created_at).toLocaleString("id-ID", {
                 day: "2-digit",
@@ -146,33 +146,24 @@ export function HomeClient({
           done: true,
         },
         {
-          label: "Koordinasi & Disposisi",
+          label: "Ditangani Petugas",
           sub:
-            tracked.timeline.find((t) => ["Koordinasi", "Disposisi"].includes(t.status))
-              ?.note_public.slice(0, 45) ||
-            (["Menunggu", "Verifikasi"].includes(tracked.status)
-              ? "Menunggu penugasan"
-              : "Diteruskan ke bidang terkait"),
-          done: !["Menunggu", "Verifikasi", "Perlu Dilengkapi"].includes(tracked.status),
+            tracked.timeline.find((t) =>
+              ["Dalam Penanganan", "Diteruskan ke Petugas", "Koordinasi", "Disposisi", "Proses", "Tindak Lanjut"].includes(t.status)
+            )?.note_public.slice(0, 45) ||
+            (["Baru", "Menunggu", "Perlu Dilengkapi"].includes(tracked.status)
+              ? "Menunggu penugasan tim"
+              : "Sedang ditangani petugas"),
+          done: !["Baru", "Menunggu", "Perlu Dilengkapi"].includes(tracked.status),
         },
         {
-          label: "Tindak Lanjut Lapangan",
-          sub:
-            tracked.timeline.find((t) => ["Proses", "Tindak Lanjut"].includes(t.status))
-              ?.note_public.slice(0, 45) ||
-            (["Tindak Lanjut", "Proses", "Validasi", "Selesai"].includes(tracked.status)
-              ? "Sedang ditangani tim"
-              : "Menunggu jadwal tim"),
-          done: ["Tindak Lanjut", "Proses", "Validasi", "Selesai"].includes(tracked.status),
-        },
-        {
-          label: tracked.status === "Ditolak" ? "Status Ditolak" : "Validasi & Selesai",
+          label: tracked.status === "Ditolak" ? "Status Ditolak" : "Selesai",
           sub:
             tracked.status === "Selesai"
-              ? "Selesai & tervalidasi"
+              ? "Selesai beserta foto bukti"
               : tracked.status === "Ditolak"
                 ? "Tidak dapat diproses"
-                : "Menunggu bukti lapangan",
+                : "Menunggu foto penanganan",
           done: ["Selesai", "Ditolak"].includes(tracked.status),
         },
       ]
@@ -195,8 +186,8 @@ export function HomeClient({
               </h1>
 
               <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
-                Sampaikan pengaduan perparkiran, pungutan juru parkir, rambu, marka, dan lampu lalu
-                lintas di sekitar Anda dengan mudah, cepat, dan transparan. Pantau proses
+                Sampaikan pengaduan parkir liar, juru parkir liar, serta ketertiban angkutan dan
+                area terminal di sekitar Anda dengan mudah, cepat, dan transparan. Pantau proses
                 penanganan laporan melalui <strong>LAPORPARKIR BL</strong>.
               </p>
 
@@ -229,7 +220,7 @@ export function HomeClient({
             </div>
 
             <div className="lg:col-span-5">
-              <ServiceIllustration variant="hero" />
+              <ServiceIllustration />
             </div>
           </div>
         </div>
@@ -244,7 +235,7 @@ export function HomeClient({
                 Sudah Melapor? Lacak Laporan Anda
               </h2>
               <p className="text-sm text-slate-600 mt-1">
-                Masukkan nomor tiket untuk melihat status terkini dan riwayat tindak lanjut oleh
+                Masukkan nomor laporan untuk melihat status terkini dan riwayat tindak lanjut oleh
                 Dishub tanpa harus masuk akun.
               </p>
             </div>
@@ -258,7 +249,7 @@ export function HomeClient({
                     value={ticketInput}
                     onChange={(e) => setTicketInput(e.target.value)}
                     placeholder="Contoh: LPB-2026-00412"
-                    aria-label="Nomor tiket laporan"
+                    aria-label="Nomor laporan"
                     className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold text-[#173B67] placeholder:text-slate-400 focus:border-[#245A91] focus:outline-none"
                   />
                 </div>
@@ -273,7 +264,7 @@ export function HomeClient({
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span>Contoh tiket:</span>
+                  <span>Contoh no. laporan:</span>
                   {["LPB-2026-00412", "LPB-2026-00389", "LPB-2026-00410"].map((sample) => (
                     <button
                       key={sample}
@@ -327,7 +318,7 @@ export function HomeClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4">
                 {stageItems.map((st, i) => (
                   <div
                     key={st.label}
@@ -365,7 +356,8 @@ export function HomeClient({
             </h2>
             <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-2xl">
               LAPORPARKIR BL menjadi pintu satu arah bagi warga Kota Bandar Lampung untuk melaporkan
-              kendala perparkiran dan fasilitas lalu lintas dalam kewenangan Dinas Perhubungan.
+              kendala parkir liar, jukir liar, serta angkutan dan area terminal dalam kewenangan
+              Dinas Perhubungan.
             </p>
           </div>
           <Link
@@ -377,7 +369,7 @@ export function HomeClient({
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {KANAL_GUIDES.map((guide) => {
             const Icon = getKanalIcon(guide.iconName);
             return (
@@ -565,7 +557,7 @@ export function HomeClient({
             {
               step: "2",
               title: "Pilih Kategori",
-              desc: "Tentukan kategori kejadian seperti parkir liar, juru parkir, rambu, atau lampu lalu lintas.",
+              desc: "Tentukan kategori kejadian seperti parkir liar, jukir liar, atau angkutan dan area terminal.",
             },
             {
               step: "3",
@@ -584,8 +576,8 @@ export function HomeClient({
             },
             {
               step: "6",
-              title: "Kirim & Simpan Tiket",
-              desc: "Simpan nomor tiket unik Anda untuk melacak setiap tahapan penanganan secara transparan.",
+              title: "Kirim & Simpan No. Laporan",
+              desc: "Simpan nomor laporan unik Anda untuk melacak setiap tahapan penanganan secara transparan.",
             },
           ].map((item) => (
             <div
@@ -630,7 +622,7 @@ export function HomeClient({
                 </div>
                 <h3 className="text-lg font-bold text-[#173B67]">Portal Web LAPORPARKIR BL</h3>
                 <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-                  Pengaduan langsung disertai foto, titik lokasi peta, dan nomor tiket pelacakan
+                  Pengaduan langsung disertai foto, titik lokasi peta, dan nomor laporan pelacakan
                   otomatis.
                 </p>
               </div>
@@ -712,7 +704,7 @@ export function HomeClient({
               href="/lacak"
               className="text-sm font-bold text-[#245A91] hover:underline inline-flex items-center gap-1"
             >
-              <span>Lacak Tiket Laporan</span>
+              <span>Lacak Laporan</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -757,7 +749,7 @@ export function HomeClient({
               Pertanyaan yang Sering Diajukan (FAQ)
             </h2>
             <p className="mt-2 text-sm sm:text-base text-slate-600">
-              Informasi singkat mengenai tata cara pelaporan, privasi data, dan pelacakan tiket.
+              Informasi singkat mengenai tata cara pelaporan, privasi data, dan pelacakan laporan.
             </p>
           </div>
 

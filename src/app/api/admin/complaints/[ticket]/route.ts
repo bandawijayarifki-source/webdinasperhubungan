@@ -20,6 +20,8 @@ export async function PATCH(
       status?: ComplaintStatus;
       note_public?: string;
       note_internal?: string;
+      instruction?: string;
+      actor_role?: "Super Admin Dishub" | "Petugas Lapangan";
       field_team_id?: string;
       target_at?: string;
       duplicate_of?: string;
@@ -40,6 +42,7 @@ export async function PATCH(
     const nextStatus = body.status;
     const notePublic = (body.note_public || "").trim();
     const noteInternal = (body.note_internal || "").trim();
+    const instruction = (body.instruction || "").trim();
 
     if (nextStatus === "Ditolak" && !(body.rejection_reason || notePublic).trim()) {
       return NextResponse.json(
@@ -50,7 +53,7 @@ export async function PATCH(
 
     if (nextStatus === "Duplikat" && !(body.duplicate_of || "").trim()) {
       return NextResponse.json(
-        { error: "Penandaan duplikat wajib mencantumkan nomor tiket utama." },
+        { error: "Penandaan duplikat wajib mencantumkan nomor laporan utama." },
         { status: 400 }
       );
     }
@@ -58,23 +61,12 @@ export async function PATCH(
     const result = updateDb((db) => {
       const idx = db.complaints.findIndex((c) => c.ticket_number.toUpperCase() === cleanTicket);
       if (idx === -1) {
-        return { error: "Tiket pengaduan tidak ditemukan.", status: 404 as const };
+        return { error: "Laporan pengaduan tidak ditemukan.", status: 404 as const };
       }
 
       const complaint = db.complaints[idx];
       const previousStatus = complaint.status;
       const now = new Date().toISOString();
-
-      if (nextStatus === "Selesai") {
-        const hasExistingFollowup = complaint.media.some((m) => m.kind === "followup");
-        const newFollowupCount = Array.isArray(body.followup_media) ? body.followup_media.length : 0;
-        if (!hasExistingFollowup && newFollowupCount === 0) {
-          return {
-            error: "Unggah bukti tindak lanjut terlebih dahulu sebelum menyelesaikan laporan.",
-            status: 400 as const,
-          };
-        }
-      }
 
       if (Array.isArray(body.followup_media)) {
         for (const m of body.followup_media) {
@@ -97,15 +89,26 @@ export async function PATCH(
         if (team) {
           assignedTeamName = team.name;
           complaint.assignment = {
-            id: `asg-${Date.now()}`,
+            id: complaint.assignment?.id || `asg-${Date.now()}`,
             complaint_id: complaint.id,
             field_team_id: team.id,
             field_team_name: team.name,
             assigned_at: now,
             target_at: body.target_at || complaint.sla_deadline,
-            note: noteInternal || "Penugasan oleh Super Admin Dishub.",
+            note: instruction || noteInternal || complaint.assignment?.note || "Penugasan oleh Super Admin Dishub.",
+            instruction: instruction || complaint.assignment?.instruction || undefined,
           };
         }
+      } else if (instruction && complaint.assignment) {
+        complaint.assignment.instruction = instruction;
+        complaint.assignment.note = instruction;
+      }
+
+      if (nextStatus === "Diteruskan ke Petugas" && !complaint.assignment?.field_team_id) {
+        return {
+          error: "Pilih tim petugas lapangan yang sesuai terlebih dahulu sebelum meneruskan laporan.",
+          status: 400 as const,
+        };
       }
 
       if (nextStatus === "Ditolak") {
@@ -125,29 +128,57 @@ export async function PATCH(
       }
 
       const defaultPublicNotes: Partial<Record<ComplaintStatus, string>> = {
-        Verifikasi: "Laporan telah diverifikasi oleh Super Admin Dishub.",
+        Baru: "Laporan baru diterima dan menunggu pemeriksaan admin Dishub.",
+        Diverifikasi: "Foto bukti, kronologi, dan lokasi laporan telah diverifikasi oleh Admin Dishub.",
+        "Diteruskan ke Petugas": assignedTeamName
+          ? `Laporan dan instruksi penugasan telah diteruskan kepada ${assignedTeamName}.`
+          : "Laporan diteruskan kepada tim petugas lapangan Dishub.",
+        "Dalam Penanganan": assignedTeamName
+          ? `${assignedTeamName} sedang melakukan penanganan di lokasi kejadian.`
+          : "Petugas lapangan sedang melakukan penanganan di lokasi.",
+        "Menunggu Validasi":
+          "Penanganan lapangan selesai dilakukan petugas beserta dokumentasi.",
+        Verifikasi: "Laporan telah diteruskan untuk penanganan Dishub.",
         Koordinasi: "Laporan sedang dikoordinasikan dengan bidang teknis terkait.",
         Disposisi: assignedTeamName
           ? `Laporan didisposisikan ke ${assignedTeamName}.`
           : "Laporan didisposisikan ke tim lapangan Dishub.",
         Proses: "Tim Dishub sedang memproses penanganan laporan di lapangan.",
         "Tindak Lanjut": "Penindakan dan tindak lanjut lapangan sedang berlangsung.",
-        Validasi: "Hasil penanganan lapangan sedang dalam tahap validasi akhir.",
-        Selesai: "Penanganan laporan telah selesai dan bukti tindak lanjut terverifikasi.",
+        Validasi: "Dokumentasi penanganan lapangan telah dicatat.",
+        Selesai: assignedTeamName
+          ? `Penanganan di lokasi telah diselesaikan oleh ${assignedTeamName} beserta dokumentasi foto.`
+          : "Penanganan laporan di lokasi telah diselesaikan beserta dokumentasi foto petugas.",
         Ditolak: complaint.rejection_reason || "Laporan tidak dapat diproses.",
         "Perlu Dilengkapi":
           complaint.clarification_request || "Mohon lengkapi informasi tambahan pada laporan Anda.",
-        Duplikat: `Laporan ditautkan sebagai duplikat dari tiket utama ${complaint.duplicate_of}.`,
+        Duplikat: `Laporan ditautkan sebagai duplikat dari laporan utama ${complaint.duplicate_of}.`,
       };
+
+      const timelineInternal = [
+        instruction ? `Instruksi petugas: ${instruction}` : "",
+        noteInternal,
+      ]
+        .filter(Boolean)
+        .join(" | ");
+
+      const actorRole =
+        body.actor_role === "Petugas Lapangan"
+          ? "Petugas Lapangan"
+          : "Super Admin Dishub";
+      const actorName =
+        actorRole === "Petugas Lapangan"
+          ? assignedTeamName || "Petugas Lapangan Dishub"
+          : admin.nama;
 
       complaint.timeline.push({
         id: `tl-${Date.now()}`,
         complaint_id: complaint.id,
         status: nextStatus,
         note_public: notePublic || defaultPublicNotes[nextStatus] || `Status diperbarui ke ${nextStatus}.`,
-        note_internal: noteInternal || undefined,
-        actor_name: admin.nama,
-        actor_role: "Super Admin Dishub",
+        note_internal: timelineInternal || undefined,
+        actor_name: actorName,
+        actor_role: actorRole,
         created_at: now,
       });
 

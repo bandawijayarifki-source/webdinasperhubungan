@@ -13,7 +13,7 @@ export async function GET(
 
   if (!complaint) {
     return NextResponse.json(
-      { error: `Nomor tiket ${cleanTicket} tidak ditemukan dalam sistem LAPORPARKIR BL.` },
+      { error: `Nomor laporan ${cleanTicket} tidak ditemukan dalam sistem LAPORPARKIR BL.` },
       { status: 404 }
     );
   }
@@ -74,7 +74,7 @@ export async function PATCH(
     const result = updateDb((db) => {
       const idx = db.complaints.findIndex((c) => c.ticket_number.toUpperCase() === cleanTicket);
       if (idx === -1) {
-        return { error: "Tiket tidak ditemukan.", status: 404 as const };
+        return { error: "Laporan tidak ditemukan.", status: 404 as const };
       }
       const complaint = db.complaints[idx];
       if (complaint.user_id !== citizen.id) {

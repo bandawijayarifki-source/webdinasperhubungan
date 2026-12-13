@@ -26,7 +26,7 @@ export default function PortalWebKanalPage() {
               </h1>
               <p className="text-sm sm:text-base text-slate-600 mt-1.5 max-w-2xl">
                 Kanal utama pengaduan digital Dinas Perhubungan Kota Bandar Lampung yang dapat
-                diakses 24 jam melalui ponsel maupun komputer dengan nomor tiket otomatis dan
+                diakses 24 jam melalui ponsel maupun komputer dengan nomor laporan otomatis dan
                 pelacakan transparan.
               </p>
             </div>
@@ -43,7 +43,7 @@ export default function PortalWebKanalPage() {
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#245A91] text-[#245A91] text-sm font-bold hover:bg-[#EAF3FB]"
               >
                 <Search className="w-4 h-4" />
-                <span>Lacak Tiket</span>
+                <span>Lacak Laporan</span>
               </Link>
             </div>
           </div>
@@ -64,9 +64,9 @@ export default function PortalWebKanalPage() {
               </p>
             </div>
             <div className="rounded-xl bg-[#F4F6F8] border border-slate-200 p-5">
-              <div className="text-xs font-extrabold text-[#245A91] mb-1">3. Pantau Tiket & Bukti</div>
+              <div className="text-xs font-extrabold text-[#245A91] mb-1">3. Pantau Laporan & Bukti</div>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Dapatkan nomor tiket unik (contoh: LPB-2026-00412) untuk memantau progres hingga
+                Dapatkan nomor laporan unik (contoh: LPB-2026-00412) untuk memantau progres hingga
                 bukti selesai diunggah.
               </p>
             </div>

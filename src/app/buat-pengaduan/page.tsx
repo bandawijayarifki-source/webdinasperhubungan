@@ -1,20 +1,28 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
   Camera,
+  Check,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   LocateFixed,
   Lock,
   MapPin,
+  Navigation,
+  Radio,
   Save,
+  Search,
   Send,
+  Share2,
   Trash2,
   UserCheck,
+  X,
 } from "lucide-react";
 import { PublicHeader } from "@/components/PublicHeader";
 import { PublicFooter } from "@/components/PublicFooter";
@@ -23,13 +31,53 @@ import {
   BANDAR_LAMPUNG_KECAMATAN,
   BANDAR_LAMPUNG_LANDMARKS,
 } from "@/lib/constants";
-import { Category, CitizenUser } from "@/lib/types";
+import { Category, CitizenUser, LocationSource } from "@/lib/types";
 
 interface DraftMediaItem {
   file_name: string;
   data_url: string;
   mime_type: string;
   file_size: number;
+}
+
+interface PlaceSuggestion {
+  id: string;
+  title: string;
+  subtitle: string;
+  kecamatan: string;
+  lat: number;
+  lng: number;
+  source: "landmark" | "osm";
+}
+
+function findNearestKecamatanName(lat: number, lng: number): string {
+  let nearest = BANDAR_LAMPUNG_KECAMATAN[0];
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const k of BANDAR_LAMPUNG_KECAMATAN) {
+    const d = Math.hypot(k.lat - lat, k.lng - lng);
+    if (d < bestDist) {
+      bestDist = d;
+      nearest = k;
+    }
+  }
+  return nearest.name;
+}
+
+function parseSharedCoordsOrUrl(input: string): { lat: number; lng: number } | null {
+  const trimmed = input.trim();
+  const atMatch = trimmed.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (atMatch) {
+    return { lat: Number(atMatch[1]), lng: Number(atMatch[2]) };
+  }
+  const qMatch = trimmed.match(/[?&](?:q|ll|query)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i);
+  if (qMatch) {
+    return { lat: Number(qMatch[1]), lng: Number(qMatch[2]) };
+  }
+  const rawMatch = trimmed.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
+  if (rawMatch) {
+    return { lat: Number(rawMatch[1]), lng: Number(rawMatch[2]) };
+  }
+  return null;
 }
 
 const DRAFT_KEY = "laporparkir_bl_draft_v1";
@@ -90,6 +138,22 @@ function BuatPengaduanContent() {
   const [address, setAddress] = useState("");
   const [latitude, setLatitude] = useState(-5.4201);
   const [longitude, setLongitude] = useState(105.258);
+  const [locationSource, setLocationSource] = useState<LocationSource>("manual_pin");
+  const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
+  const [locationSharedAt, setLocationSharedAt] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [isLiveTracking, setIsLiveTracking] = useState(false);
+  const [locationFeedback, setLocationFeedback] = useState<{
+    type: "ok" | "warn";
+    text: string;
+  } | null>(null);
+  const [copiedSherlok, setCopiedSherlok] = useState(false);
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placeResults, setPlaceResults] = useState<PlaceSuggestion[]>([]);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
+  const [showPlaceDropdown, setShowPlaceDropdown] = useState(false);
+  const [selectedPlaceName, setSelectedPlaceName] = useState<string | null>(null);
+  const watchIdRef = useRef<number | null>(null);
   const [truthConfirmed, setTruthConfirmed] = useState(false);
 
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
@@ -126,6 +190,9 @@ function BuatPengaduanContent() {
           if (parsed.address) setAddress(parsed.address);
           if (typeof parsed.latitude === "number") setLatitude(parsed.latitude);
           if (typeof parsed.longitude === "number") setLongitude(parsed.longitude);
+          if (parsed.locationSource === "sherlok_gps") setLocationSource("sherlok_gps");
+          if (typeof parsed.locationAccuracy === "number") setLocationAccuracy(parsed.locationAccuracy);
+          if (typeof parsed.locationSharedAt === "string") setLocationSharedAt(parsed.locationSharedAt);
           if (parsed.privacyLevel) setPrivacyLevel(parsed.privacyLevel);
           if (Array.isArray(parsed.media)) setMedia(parsed.media);
           setDraftSavedAt("Dipulihkan dari draf tersimpan");
@@ -146,6 +213,9 @@ function BuatPengaduanContent() {
       address,
       latitude,
       longitude,
+      locationSource,
+      locationAccuracy,
+      locationSharedAt,
       privacyLevel,
       media: media.slice(0, 5),
     };
@@ -170,9 +240,124 @@ function BuatPengaduanContent() {
     address,
     latitude,
     longitude,
+    locationSource,
+    locationAccuracy,
+    locationSharedAt,
     privacyLevel,
     media,
   ]);
+
+  useEffect(() => {
+    return () => {
+      if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const q = placeQuery.trim();
+    if (q.length < 2) {
+      setPlaceResults([]);
+      setSearchingPlaces(false);
+      return;
+    }
+
+    const qLower = q.toLowerCase();
+    const localMatches: PlaceSuggestion[] = [
+      ...BANDAR_LAMPUNG_LANDMARKS.filter(
+        (lm) =>
+          lm.label.toLowerCase().includes(qLower) || lm.kecamatan.toLowerCase().includes(qLower)
+      ).map((lm, idx) => ({
+        id: `lm-${idx}`,
+        title: lm.label,
+        subtitle: `Kec. ${lm.kecamatan}, Kota Bandar Lampung`,
+        kecamatan: lm.kecamatan,
+        lat: lm.lat,
+        lng: lm.lng,
+        source: "landmark" as const,
+      })),
+      ...BANDAR_LAMPUNG_KECAMATAN.filter(
+        (k) =>
+          k.name.toLowerCase().includes(qLower) || k.corridors.toLowerCase().includes(qLower)
+      ).map((k) => ({
+        id: `kec-${k.name}`,
+        title: `Kec. ${k.name}`,
+        subtitle: k.corridors,
+        kecamatan: k.name,
+        lat: k.lat,
+        lng: k.lng,
+        source: "landmark" as const,
+      })),
+    ].slice(0, 5);
+
+    setPlaceResults(localMatches);
+
+    const parsedCoords = parseSharedCoordsOrUrl(q);
+    if (parsedCoords) {
+      const nearestKec = findNearestKecamatanName(parsedCoords.lat, parsedCoords.lng);
+      setPlaceResults([
+        {
+          id: "parsed-coords",
+          title: `Titik Share Lokasi (${parsedCoords.lat.toFixed(5)}, ${parsedCoords.lng.toFixed(5)})`,
+          subtitle: `Terdeteksi di sekitar Kec. ${nearestKec}, Bandar Lampung`,
+          kecamatan: nearestKec,
+          lat: Number(parsedCoords.lat.toFixed(6)),
+          lng: Number(parsedCoords.lng.toFixed(6)),
+          source: "landmark",
+        },
+        ...localMatches,
+      ]);
+      setSearchingPlaces(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearchingPlaces(true);
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+          `${q} Bandar Lampung`
+        )}&viewbox=105.12,-5.30,105.40,-5.55&bounded=1&countrycodes=id&accept-language=id&limit=6`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (res.ok) {
+          const rows = (await res.json()) as Array<{
+            place_id: number;
+            name?: string;
+            display_name: string;
+            lat: string;
+            lon: string;
+          }>;
+          const osmMatches: PlaceSuggestion[] = rows.map((row) => {
+            const lat = Number(Number(row.lat).toFixed(6));
+            const lng = Number(Number(row.lon).toFixed(6));
+            const parts = row.display_name.split(",").map((s) => s.trim());
+            const title = row.name || parts[0] || q;
+            const subtitle = parts.slice(1, 4).join(", ") || "Kota Bandar Lampung";
+            return {
+              id: `osm-${row.place_id}`,
+              title,
+              subtitle,
+              kecamatan: findNearestKecamatanName(lat, lng),
+              lat,
+              lng,
+              source: "osm",
+            };
+          });
+          setPlaceResults([...localMatches, ...osmMatches].slice(0, 8));
+        }
+      } catch {
+        // Keep local landmark matches when offline or aborted
+      } finally {
+        setSearchingPlaces(false);
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [placeQuery]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -205,30 +390,184 @@ function BuatPengaduanContent() {
     e.target.value = "";
   };
 
+  const stopLiveTracking = () => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setIsLiveTracking(false);
+  };
+
+  const applyGpsPosition = async (pos: GeolocationPosition) => {
+    const lat = Number(pos.coords.latitude.toFixed(6));
+    const lng = Number(pos.coords.longitude.toFixed(6));
+    const acc = Math.max(1, Math.round(pos.coords.accuracy || 15));
+    const sharedAt = new Date().toISOString();
+
+    setLatitude(lat);
+    setLongitude(lng);
+    setLocationSource("sherlok_gps");
+    setLocationAccuracy(acc);
+    setLocationSharedAt(sharedAt);
+    setError(null);
+
+    const inBandarLampung = lat > -5.55 && lat < -5.30 && lng > 105.12 && lng < 105.40;
+    if (inBandarLampung) {
+      let nearest = BANDAR_LAMPUNG_KECAMATAN[0];
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (const k of BANDAR_LAMPUNG_KECAMATAN) {
+        const d = Math.hypot(k.lat - lat, k.lng - lng);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = k;
+        }
+      }
+      setKecamatan(nearest.name);
+      setLocationFeedback({
+        type: "ok",
+        text: `Sherlok langsung terkunci di Kec. ${nearest.name} (akurasi ±${acc} m). Titik GPS siap dilihat admin Dishub.`,
+      });
+    } else {
+      setLocationFeedback({
+        type: "warn",
+        text: `Titik GPS langsung terbaca (${lat}, ${lng} • ±${acc} m) di luar batas koordinat default Bandar Lampung—koordinat asli tetap dibagikan ke Dishub.`,
+      });
+    }
+
+    // Best-effort reverse geocode so address is filled automatically when empty
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=id`,
+        { signal: controller.signal }
+      );
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const geo = await res.json();
+        const road =
+          geo?.address?.road ||
+          geo?.address?.pedestrian ||
+          geo?.address?.suburb ||
+          geo?.address?.village;
+        const area = geo?.address?.city_district || geo?.address?.suburb;
+        const formatted = [road, area].filter(Boolean).join(", ") || geo?.display_name;
+        if (formatted) {
+          setAddress((prev) => (prev.trim() ? prev : String(formatted).slice(0, 140)));
+        }
+      }
+    } catch {
+      // Ignore reverse-geocode errors when offline or rate-limited
+    }
+  };
+
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
-      setError("Peramban Anda tidak mendukung geolokasi.");
+      setError("Peramban Anda tidak mendukung fitur Sherlok / geolokasi.");
       return;
     }
+    setLocating(true);
+    setError(null);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(4));
-        const lng = Number(pos.coords.longitude.toFixed(4));
-        // Clamp to Bandar Lampung area if outside (for demo convenience)
-        const inBandarLampung = lat > -5.52 && lat < -5.32 && lng > 105.15 && lng < 105.38;
-        if (inBandarLampung) {
-          setLatitude(lat);
-          setLongitude(lng);
-        } else {
-          setLatitude(-5.4201);
-          setLongitude(105.258);
-          setKecamatan("Tanjung Karang Pusat");
-        }
+      async (pos) => {
+        await applyGpsPosition(pos);
+        setLocating(false);
+      },
+      (err) => {
+        setLocating(false);
+        const msg =
+          err.code === 1
+            ? "Izin lokasi ditolak di browser. Aktifkan izin lokasi (GPS) untuk melakukan Sherlok Langsung, atau pilih titik di peta."
+            : "Gagal mendeteksi lokasi GPS saat ini. Pastikan GPS aktif atau pilih titik langsung pada peta.";
+        setError(msg);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  };
+
+  const handleToggleLiveTracking = () => {
+    if (!navigator.geolocation) {
+      setError("Peramban Anda tidak mendukung pemantauan lokasi live.");
+      return;
+    }
+    if (isLiveTracking) {
+      stopLiveTracking();
+      return;
+    }
+    setLocating(true);
+    setError(null);
+    setIsLiveTracking(true);
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      async (pos) => {
+        await applyGpsPosition(pos);
+        setLocating(false);
       },
       () => {
-        setError("Izin lokasi ditolak. Silakan klik titik pada peta Bandar Lampung.");
-      }
+        setLocating(false);
+        stopLiveTracking();
+        setError("Pemantauan Sherlok Live terhenti karena sinyal/izin lokasi tidak tersedia.");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
+  };
+
+  const handleCopySherlokLink = async () => {
+    const link = `https://www.google.com/maps?q=${latitude},${longitude}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopiedSherlok(true);
+      window.setTimeout(() => setCopiedSherlok(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const reverseFillAddress = async (lat: number, lng: number, forceFill = false) => {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=id`,
+        { signal: controller.signal }
+      );
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const geo = await res.json();
+        const road =
+          geo?.address?.road ||
+          geo?.address?.pedestrian ||
+          geo?.address?.amenity ||
+          geo?.address?.suburb ||
+          geo?.address?.village;
+        const area = geo?.address?.city_district || geo?.address?.suburb;
+        const formatted = [road, area].filter(Boolean).join(", ") || geo?.display_name;
+        if (formatted) {
+          const cleanLabel = String(formatted).slice(0, 140);
+          setSelectedPlaceName(cleanLabel);
+          setAddress((prev) => (forceFill || !prev.trim() ? cleanLabel : prev));
+        }
+      }
+    } catch {
+      // Ignore reverse-geocode errors when offline or rate-limited
+    }
+  };
+
+  const handleSelectPlace = (place: PlaceSuggestion) => {
+    stopLiveTracking();
+    setLatitude(place.lat);
+    setLongitude(place.lng);
+    setKecamatan(place.kecamatan);
+    setAddress(place.title);
+    setSelectedPlaceName(place.title);
+    setPlaceQuery(place.title);
+    setShowPlaceDropdown(false);
+    setLocationSource("manual_pin");
+    setLocationAccuracy(null);
+    setLocationSharedAt(new Date().toISOString());
+    setLocationFeedback({
+      type: "ok",
+      text: `Share Lokasi tempat terpilih: ${place.title} (Kec. ${place.kecamatan}).`,
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -247,6 +586,9 @@ function BuatPengaduanContent() {
           address,
           latitude,
           longitude,
+          location_source: locationSource,
+          location_accuracy_m: locationAccuracy ?? undefined,
+          location_shared_at: locationSharedAt ?? undefined,
           privacy_level: privacyLevel,
           truth_confirmed: truthConfirmed,
           media,
@@ -298,13 +640,13 @@ function BuatPengaduanContent() {
                 Terima Kasih, Pengaduan Anda Tercatat
               </h1>
               <p className="text-sm text-slate-600 mt-2">
-                Simpan nomor tiket unik di bawah ini untuk memantau setiap tahapan verifikasi dan
+                Simpan nomor laporan unik di bawah ini untuk memantau setiap tahapan verifikasi dan
                 tindak lanjut oleh Dinas Perhubungan Kota Bandar Lampung.
               </p>
             </div>
 
             <div className="rounded-2xl bg-[#EAF3FB] border border-blue-200 p-5">
-              <div className="text-xs text-slate-500 font-semibold">Nomor Tiket Pengaduan</div>
+              <div className="text-xs text-slate-500 font-semibold">Nomor Laporan Pengaduan</div>
               <div className="text-3xl font-extrabold text-[#173B67] tracking-wide mt-1">
                 {createdTicket}
               </div>
@@ -318,7 +660,7 @@ function BuatPengaduanContent() {
                 href={`/lacak?ticket=${encodeURIComponent(createdTicket)}`}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#173B67] hover:bg-[#245A91] text-white font-bold text-sm"
               >
-                <span>Lacak Tiket Sekarang</span>
+                <span>Lacak Laporan Sekarang</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
@@ -539,18 +881,121 @@ function BuatPengaduanContent() {
             {/* Section 3 */}
             <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-[#173B67]">
-                  3. Lokasi Kejadian (Bandar Lampung)
-                </h2>
-                <button
-                  type="button"
-                  onClick={handleUseMyLocation}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EAF3FB] hover:bg-blue-100 text-[#173B67] text-xs font-bold cursor-pointer"
-                >
-                  <LocateFixed className="w-3.5 h-3.5 text-[#245A91]" />
-                  <span>Gunakan Lokasi Saya</span>
-                </button>
+                <div>
+                  <h2 className="text-base font-bold text-[#173B67] flex items-center gap-2">
+                    <Share2 className="w-4 h-4 text-[#245A91]" />
+                    <span>3. Share Lokasi Kejadian (Pilih Tempat)</span>
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Cari dan pilih langsung nama tempat kejadian, klik titik pada peta, atau
+                    gunakan <strong>Share Lokasi Saya (GPS)</strong> saat di lokasi.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleUseMyLocation}
+                    disabled={locating}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1A73E8] hover:bg-[#1557B0] text-white text-xs font-bold cursor-pointer shadow-2xs disabled:opacity-70"
+                  >
+                    <LocateFixed className="w-3.5 h-3.5" />
+                    <span>{locating ? "Mengambil GPS..." : "Share Lokasi Saya (GPS)"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleLiveTracking}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                      isLiveTracking
+                        ? "bg-emerald-50 border-emerald-300 text-[#21865B]"
+                        : "bg-[#EAF3FB] border-blue-200 text-[#173B67] hover:bg-blue-100"
+                    }`}
+                  >
+                    <Radio className={`w-3.5 h-3.5 ${isLiveTracking ? "animate-pulse" : ""}`} />
+                    <span>{isLiveTracking ? "Share Live Aktif" : "Pantau Live"}</span>
+                  </button>
+                </div>
               </div>
+
+              {/* Cari & Pilih Tempat Share Lokasi */}
+              <div className="relative">
+                <label className="block text-xs font-bold text-[#173B67] mb-1.5">
+                  Cari &amp; Pilih Tempat Kejadian (atau tempel link Google Maps / koordinat)
+                </label>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={placeQuery}
+                    onFocus={() => setShowPlaceDropdown(true)}
+                    onChange={(e) => {
+                      setPlaceQuery(e.target.value);
+                      setShowPlaceDropdown(true);
+                    }}
+                    placeholder="Contoh: Pasar Bambu Kuning, Mall Boemi Kedaton, Jl. Radin Intan, Terminal Rajabasa..."
+                    className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-blue-200 bg-[#EAF3FB]/35 text-sm text-[#173B67] focus:border-[#245A91] focus:bg-white focus:outline-none"
+                  />
+                  {placeQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlaceQuery("");
+                        setPlaceResults([]);
+                        setShowPlaceDropdown(false);
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      aria-label="Hapus pencarian tempat"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {showPlaceDropdown && (placeResults.length > 0 || searchingPlaces) && (
+                  <div className="absolute z-30 left-0 right-0 mt-1.5 bg-white rounded-xl border border-slate-200 shadow-lg max-h-64 overflow-y-auto divide-y divide-slate-100">
+                    {searchingPlaces && (
+                      <div className="px-4 py-2.5 text-xs text-slate-500">
+                        Mencari lokasi di Bandar Lampung...
+                      </div>
+                    )}
+                    {placeResults.map((place) => (
+                      <button
+                        key={place.id}
+                        type="button"
+                        onClick={() => handleSelectPlace(place)}
+                        className="w-full px-4 py-2.5 flex items-start justify-between gap-3 text-left hover:bg-[#EAF3FB]/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <Navigation className="w-4 h-4 text-[#1A73E8] shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-sm font-bold text-[#173B67] truncate">
+                              {place.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {place.subtitle}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-[11px] font-bold text-[#245A91] bg-[#EAF3FB] px-2 py-0.5 rounded-md">
+                          Pilih Tempat
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {locationFeedback && (
+                <div
+                  className={`rounded-xl px-4 py-2.5 text-xs font-medium border flex items-start gap-2 ${
+                    locationFeedback.type === "ok"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                      : "bg-amber-50 border-amber-200 text-amber-950"
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#21865B]" />
+                  <span>{locationFeedback.text}</span>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -565,8 +1010,14 @@ function BuatPengaduanContent() {
                       setKecamatan(val);
                       const found = BANDAR_LAMPUNG_KECAMATAN.find((k) => k.name === val);
                       if (found) {
+                        stopLiveTracking();
                         setLatitude(found.lat);
                         setLongitude(found.lng);
+                        setLocationSource("manual_pin");
+                        setLocationAccuracy(null);
+                        setLocationSharedAt(new Date().toISOString());
+                        setSelectedPlaceName(`Kec. ${found.name}`);
+                        setLocationFeedback(null);
                       }
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
@@ -580,7 +1031,7 @@ function BuatPengaduanContent() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-[#173B67] mb-1.5">
-                    Alamat / Patokan Lokasi *
+                    Alamat / Patokan Tempat Kejadian *
                   </label>
                   <input
                     type="text"
@@ -595,24 +1046,42 @@ function BuatPengaduanContent() {
 
               <div>
                 <div className="text-xs font-bold text-[#173B67] mb-1.5">
-                  Pilih Titik Cepat Ruas Jalan Utama Bandar Lampung
+                  Pilih Cepat Tempat / Ruas Jalan Populer Bandar Lampung
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {BANDAR_LAMPUNG_LANDMARKS.map((lm) => (
-                    <button
-                      key={lm.label}
-                      type="button"
-                      onClick={() => {
-                        setKecamatan(lm.kecamatan);
-                        setLatitude(lm.lat);
-                        setLongitude(lm.lng);
-                        if (!address) setAddress(lm.label);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-[#F4F6F8] hover:bg-[#EAF3FB] border border-slate-200 text-[11px] font-semibold text-[#173B67] cursor-pointer"
-                    >
-                      {lm.label}
-                    </button>
-                  ))}
+                  {BANDAR_LAMPUNG_LANDMARKS.map((lm) => {
+                    const isPicked = selectedPlaceName === lm.label;
+                    return (
+                      <button
+                        key={lm.label}
+                        type="button"
+                        onClick={() => {
+                          stopLiveTracking();
+                          setKecamatan(lm.kecamatan);
+                          setLatitude(lm.lat);
+                          setLongitude(lm.lng);
+                          setLocationSource("manual_pin");
+                          setLocationAccuracy(null);
+                          setLocationSharedAt(new Date().toISOString());
+                          setSelectedPlaceName(lm.label);
+                          setAddress(lm.label);
+                          setPlaceQuery(lm.label);
+                          setShowPlaceDropdown(false);
+                          setLocationFeedback({
+                            type: "ok",
+                            text: `Share Lokasi tempat dipilih: ${lm.label} (Kec. ${lm.kecamatan}).`,
+                          });
+                        }}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                          isPicked
+                            ? "bg-[#173B67] text-white border-[#173B67]"
+                            : "bg-[#F4F6F8] hover:bg-[#EAF3FB] border-slate-200 text-[#173B67]"
+                        }`}
+                      >
+                        {lm.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -620,21 +1089,89 @@ function BuatPengaduanContent() {
                 mode="picker"
                 pickedLat={latitude}
                 pickedLng={longitude}
+                isLiveShare={locationSource === "sherlok_gps"}
+                accuracyMeters={locationAccuracy}
+                onRequestLiveShare={handleUseMyLocation}
+                liveShareLoading={locating}
                 onPickCoordinate={(lat, lng, nearestKec) => {
+                  stopLiveTracking();
                   setLatitude(lat);
                   setLongitude(lng);
                   setKecamatan(nearestKec);
+                  setLocationSource("manual_pin");
+                  setLocationAccuracy(null);
+                  setLocationSharedAt(new Date().toISOString());
+                  setLocationFeedback({
+                    type: "ok",
+                    text: `Titik Share Lokasi dipilih di peta (Kec. ${nearestKec}: ${lat}, ${lng}).`,
+                  });
+                  void reverseFillAddress(lat, lng, true);
                 }}
               />
 
-              <div className="rounded-xl bg-[#F4F6F8] border border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-slate-600 flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-[#C43D3D]" />
-                  Pin Lokasi Terpilih di Kec. <strong>{kecamatan}</strong>, Kota Bandar Lampung
-                </span>
-                <span className="font-mono font-bold text-[#173B67]">
-                  {latitude}, {longitude}
-                </span>
+              <div className="rounded-xl bg-[#F4F6F8] border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="space-y-0.5">
+                  <div className="text-slate-700 flex flex-wrap items-center gap-1.5">
+                    <MapPin
+                      className={`w-4 h-4 ${
+                        locationSource === "sherlok_gps" ? "text-[#1A73E8]" : "text-[#C43D3D]"
+                      }`}
+                    />
+                    {locationSource === "sherlok_gps" ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-[#1A73E8] font-bold text-[11px]">
+                        <Radio className="w-3 h-3" />
+                        Share Lokasi GPS Langsung{locationAccuracy ? ` (±${locationAccuracy}m)` : ""}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#EAF3FB] text-[#173B67] font-bold text-[11px]">
+                        Share Lokasi Terpilih (Peta)
+                      </span>
+                    )}
+                    <span>
+                      {selectedPlaceName ? (
+                        <>
+                          <strong>{selectedPlaceName}</strong> •{" "}
+                        </>
+                      ) : null}
+                      Kec. <strong>{kecamatan}</strong>, Kota Bandar Lampung
+                    </span>
+                  </div>
+                  <div className="font-mono font-bold text-[#173B67] pl-5.5">
+                    {latitude}, {longitude}
+                    {locationSharedAt && (
+                      <span className="font-sans font-normal text-slate-500 ml-2">
+                        • Dibagikan pukul{" "}
+                        {new Date(locationSharedAt).toLocaleTimeString("id-ID", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`https://www.google.com/maps?q=${latitude},${longitude}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[#173B67] font-bold hover:bg-slate-50"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-[#1A73E8]" />
+                    <span>Buka Google Maps</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleCopySherlokLink}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[#173B67] font-bold hover:bg-slate-50 cursor-pointer"
+                  >
+                    {copiedSherlok ? (
+                      <Check className="w-3.5 h-3.5 text-[#21865B]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-[#245A91]" />
+                    )}
+                    <span>{copiedSherlok ? "Link Tersalin" : "Salin Share Lokasi"}</span>
+                  </button>
+                </div>
               </div>
             </section>
           </div>
@@ -657,9 +1194,20 @@ function BuatPengaduanContent() {
                   <div className="font-bold text-[#173B67]">{selectedCategoryName}</div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500">Lokasi</div>
+                  <div className="text-xs text-slate-500">Share Lokasi Kejadian</div>
                   <div className="font-semibold text-[#263445]">
                     Kec. {kecamatan} — {address || "(belum diisi)"}
+                  </div>
+                  <div className="mt-1 text-[11px] font-semibold">
+                    {locationSource === "sherlok_gps" ? (
+                      <span className="text-[#1A73E8]">
+                        Share Lokasi GPS ({latitude}, {longitude})
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">
+                        Pin Tempat ({latitude}, {longitude})
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div>

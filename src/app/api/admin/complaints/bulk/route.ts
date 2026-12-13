@@ -26,10 +26,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const nextStatus = body.status || "Disposisi";
+    const nextStatus = body.status || "Diteruskan ke Petugas";
     if (!isStatusAllowedForAdmin(nextStatus) || nextStatus === "Selesai" || nextStatus === "Ditolak") {
       return NextResponse.json(
-        { error: "Tindak lanjut massal hanya mendukung Verifikasi, Koordinasi, Disposisi, Proses, atau Tindak Lanjut." },
+        { error: "Tindak lanjut massal hanya mendukung status proses (Diverifikasi, Diteruskan ke Petugas, Dalam Penanganan, atau Menunggu Validasi)." },
         { status: 400 }
       );
     }
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
 
     if (result.updatedTickets.length === 0) {
       return NextResponse.json(
-        { error: "Tidak ada tiket aktif yang menunggu tindak lanjut pada lokasi tersebut." },
+        { error: "Tidak ada laporan aktif yang menunggu tindak lanjut pada lokasi tersebut." },
         { status: 400 }
       );
     }

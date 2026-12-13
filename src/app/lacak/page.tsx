@@ -31,7 +31,7 @@ function LacakContent() {
   const searchTicket = async (ticket: string) => {
     const clean = ticket.trim().toUpperCase();
     if (!clean) {
-      setError("Masukkan nomor tiket pengaduan terlebih dahulu.");
+      setError("Masukkan nomor laporan pengaduan terlebih dahulu.");
       return;
     }
     setLoading(true);
@@ -41,13 +41,13 @@ function LacakContent() {
       const data = await res.json();
       if (!res.ok) {
         setSummary(null);
-        setError(data.error || "Tiket tidak ditemukan.");
+        setError(data.error || "Laporan tidak ditemukan.");
       } else {
         setSummary(data.publicSummary);
         setMode(data.mode);
       }
     } catch {
-      setError("Terjadi kesalahan saat mencari tiket.");
+      setError("Terjadi kesalahan saat mencari laporan.");
     } finally {
       setLoading(false);
     }
@@ -68,13 +68,13 @@ function LacakContent() {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
         <div>
           <div className="text-xs font-semibold text-[#245A91] uppercase tracking-wider mb-1">
-            Pelacakan Tiket Pengaduan
+            Lacak Laporan Pengaduan
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#173B67]">
             Lacak Status & Timeline Laporan
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Pantau perjalanan tiket pengaduan Anda secara transparan tanpa harus masuk akun.
+            Pantau perjalanan laporan pengaduan Anda secara transparan tanpa harus masuk akun.
           </p>
         </div>
 
@@ -103,8 +103,8 @@ function LacakContent() {
               type="text"
               value={ticketQuery}
               onChange={(e) => setTicketQuery(e.target.value)}
-              placeholder="Masukkan nomor tiket (contoh: LPB-2026-00412)"
-              aria-label="Nomor tiket"
+              placeholder="Masukkan nomor laporan (contoh: LPB-2026-00412)"
+              aria-label="Nomor laporan"
               className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-300 font-semibold text-[#173B67] focus:border-[#245A91] focus:outline-none"
             />
           </div>
@@ -113,7 +113,7 @@ function LacakContent() {
             disabled={loading}
             className="px-7 py-3 rounded-xl bg-[#F2C230] hover:bg-[#e4b321] text-[#173B67] font-bold text-sm cursor-pointer disabled:opacity-60"
           >
-            {loading ? "Mencari..." : "Lacak Tiket"}
+            {loading ? "Mencari..." : "Lacak Laporan"}
           </button>
         </form>
 
@@ -156,7 +156,7 @@ function LacakContent() {
             <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs text-slate-500 font-medium">Nomor Tiket</div>
+                  <div className="text-xs text-slate-500 font-medium">Nomor Laporan</div>
                   <div className="text-xl font-extrabold text-[#173B67]">
                     {summary.ticket_number}
                   </div>

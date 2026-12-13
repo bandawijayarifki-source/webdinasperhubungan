@@ -50,7 +50,7 @@ export default function PrivasiPage() {
               </h2>
               <p className="mt-2 text-sm text-slate-700 leading-relaxed">
                 Nama pelapor, nomor HP, alamat rinci, foto sensitif, dan catatan internal admin tidak
-                pernah ditampilkan pada halaman pelacakan tiket publik maupun peta sebaran laporan.
+                pernah ditampilkan pada halaman pelacakan laporan publik maupun peta sebaran laporan.
                 Peta publik hanya menampilkan data teragregasi per kecamatan.
               </p>
             </div>

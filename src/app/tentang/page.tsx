@@ -36,9 +36,9 @@ export default function TentangPage() {
             </div>
             <div className="rounded-xl bg-[#EAF3FB]/70 border border-blue-200 p-5">
               <Eye className="w-6 h-6 text-[#245A91] mb-2" />
-              <h2 className="font-bold text-[#173B67] text-sm">Pelacakan Tiket Transparan</h2>
+              <h2 className="font-bold text-[#173B67] text-sm">Pelacakan Laporan Transparan</h2>
               <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                Setiap laporan mendapat nomor tiket unik yang dapat dilacak oleh siapa saja tanpa
+                Setiap laporan mendapat nomor laporan unik yang dapat dilacak oleh siapa saja tanpa
                 harus masuk akun.
               </p>
             </div>

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BANDAR_LAMPUNG_KECAMATAN } from "./constants";
-import { createInitialSeed } from "./seed";
+import { createDefaultSuperAdmin, createInitialSeed } from "./seed";
 import {
   AdminAuditLog,
   Complaint,
@@ -31,8 +31,13 @@ function normalizeDatabaseState(raw: DatabaseState & { otp_sessions?: unknown; o
   const { otp_sessions: _otpSessions, otp_inbox: _otpInbox, ...rest } = raw;
   void _otpSessions;
   void _otpInbox;
+  const admins =
+    Array.isArray(rest.admins) && rest.admins.length > 0
+      ? rest.admins
+      : [createDefaultSuperAdmin()];
   return {
     ...rest,
+    admins,
     users: (rest.users || []).map((u) => ({
       ...u,
       identity_provider:
@@ -199,34 +204,31 @@ export function toPublicComplaint(c: Complaint): PublicComplaintSummary {
 // Combined with live database complaints so every submission/action updates stats immediately.
 const KECAMATAN_BASELINE: Record<string, { count: number; dominant: string }> = {
   "Tanjung Karang Pusat": { count: 315, dominant: "Parkir Liar & Bahu Jalan" },
-  Kedaton: { count: 244, dominant: "Juru Parkir & Rambu" },
-  "Teluk Betung Selatan": { count: 193, dominant: "Parkir Mengganggu" },
-  Rajabasa: { count: 177, dominant: "Angkutan & Terminal" },
-  Sukarame: { count: 164, dominant: "Rambu & Marka Jalan" },
-  Kemiling: { count: 52, dominant: "Rekayasa & Fasilitas Jalan" },
+  Kedaton: { count: 244, dominant: "Jukir Liar & Pungutan Parkir" },
+  "Teluk Betung Selatan": { count: 193, dominant: "Parkir Liar & Bahu Jalan" },
+  Rajabasa: { count: 177, dominant: "Angkutan & Area Terminal" },
+  Sukarame: { count: 164, dominant: "Parkir Liar & Bahu Jalan" },
+  Kemiling: { count: 52, dominant: "Angkutan & Area Terminal" },
   Enggal: { count: 32, dominant: "Parkir Liar & Bahu Jalan" },
   "Tanjung Karang Timur": { count: 14, dominant: "Parkir Liar & Bahu Jalan" },
-  "Tanjung Karang Barat": { count: 10, dominant: "Rambu & Marka Jalan" },
-  Langkapura: { count: 6, dominant: "Rambu & Marka Jalan" },
-  "Labuhan Ratu": { count: 8, dominant: "Pungutan & Juru Parkir" },
+  "Tanjung Karang Barat": { count: 10, dominant: "Jukir Liar & Pungutan Parkir" },
+  Langkapura: { count: 6, dominant: "Parkir Liar & Bahu Jalan" },
+  "Labuhan Ratu": { count: 8, dominant: "Jukir Liar & Pungutan Parkir" },
   "Way Halim": { count: 9, dominant: "Parkir Liar & Bahu Jalan" },
-  "Tanjung Senang": { count: 5, dominant: "Rambu & Marka Jalan" },
-  Sukabumi: { count: 4, dominant: "Rekayasa & Fasilitas Jalan" },
+  "Tanjung Senang": { count: 5, dominant: "Parkir Liar & Bahu Jalan" },
+  Sukabumi: { count: 4, dominant: "Angkutan & Area Terminal" },
   Kedamaian: { count: 4, dominant: "Parkir Liar & Bahu Jalan" },
   "Bumi Waras": { count: 3, dominant: "Angkutan & Area Terminal" },
   "Teluk Betung Utara": { count: 4, dominant: "Parkir Liar & Bahu Jalan" },
-  "Teluk Betung Barat": { count: 2, dominant: "Rambu & Marka Jalan" },
-  "Teluk Betung Timur": { count: 2, dominant: "Rekayasa & Fasilitas Jalan" },
+  "Teluk Betung Barat": { count: 2, dominant: "Parkir Liar & Bahu Jalan" },
+  "Teluk Betung Timur": { count: 2, dominant: "Angkutan & Area Terminal" },
   Panjang: { count: 3, dominant: "Angkutan & Area Terminal" },
 };
 
 const CATEGORY_BASELINE: Array<{ id: string; name: string; count: number }> = [
-  { id: "cat-parkir-liar", name: "Parkir Liar & Bahu Jalan", count: 484 },
-  { id: "cat-jukir", name: "Pungutan & Juru Parkir", count: 311 },
-  { id: "cat-rambu", name: "Rambu & Marka Jalan", count: 212 },
-  { id: "cat-apill", name: "Lampu Lalu Lintas (APILL)", count: 146 },
-  { id: "cat-angkutan", name: "Angkutan & Area Terminal", count: 54 },
-  { id: "cat-rekayasa", name: "Rekayasa & Fasilitas Jalan", count: 32 },
+  { id: "cat-parkir-liar", name: "Parkir Liar & Bahu Jalan", count: 620 },
+  { id: "cat-jukir", name: "Jukir Liar & Pungutan Parkir", count: 435 },
+  { id: "cat-angkutan", name: "Angkutan & Area Terminal", count: 184 },
 ];
 
 export function computeAggregatedStats(db: DatabaseState, categoryFilter?: string, statusFilter?: string) {
@@ -241,15 +243,24 @@ export function computeAggregatedStats(db: DatabaseState, categoryFilter?: strin
     total: activeComplaints.length,
     selesai: activeComplaints.filter((c) => c.status === "Selesai").length,
     diproses: activeComplaints.filter((c) =>
-      ["Verifikasi", "Koordinasi", "Disposisi", "Proses", "Tindak Lanjut", "Validasi"].includes(
-        c.status
-      )
+      [
+        "Diverifikasi",
+        "Diteruskan ke Petugas",
+        "Dalam Penanganan",
+        "Menunggu Validasi",
+        "Verifikasi",
+        "Koordinasi",
+        "Disposisi",
+        "Proses",
+        "Tindak Lanjut",
+        "Validasi",
+      ].includes(c.status)
     ).length,
     menunggu: activeComplaints.filter((c) =>
-      ["Menunggu", "Perlu Dilengkapi"].includes(c.status)
+      ["Baru", "Menunggu", "Perlu Dilengkapi"].includes(c.status)
     ).length,
     ditolak: activeComplaints.filter((c) => c.status === "Ditolak").length,
-    baru: activeComplaints.filter((c) => c.status === "Menunggu").length,
+    baru: activeComplaints.filter((c) => ["Baru", "Menunggu"].includes(c.status)).length,
     overdue: activeComplaints.filter((c) => c.is_overdue && c.status !== "Selesai" && c.status !== "Ditolak").length,
   };
 
@@ -512,6 +523,11 @@ export function computeAdminHotspots(db: DatabaseState): HotspotLocation[] {
 
 export function isStatusAllowedForAdmin(status: string): status is ComplaintStatus {
   return [
+    "Baru",
+    "Diverifikasi",
+    "Diteruskan ke Petugas",
+    "Dalam Penanganan",
+    "Menunggu Validasi",
     "Menunggu",
     "Verifikasi",
     "Koordinasi",

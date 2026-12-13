@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentAdmin, sanitizeCitizenUser } from "@/lib/auth";
+import {
+  getCurrentAdmin,
+  hashPassword,
+  sanitizeAdminAccount,
+  sanitizeCitizenUser,
+} from "@/lib/auth";
 import { appendAuditLog, readDb, updateDb } from "@/lib/store";
 
 export async function GET() {
@@ -18,6 +23,7 @@ export async function GET() {
     categories: db.categories,
     regions: db.regions,
     contents: db.contents,
+    admins: (db.admins || []).map(sanitizeAdminAccount),
     users: db.users.map((u) => ({
       ...sanitizeCitizenUser(u),
       complaint_count: complaintCountByUser.get(u.id) ?? 0,
@@ -34,7 +40,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
-      entity: "field_team" | "category" | "region" | "content";
+      entity: "field_team" | "category" | "region" | "content" | "admin";
       payload: Record<string, unknown>;
     };
 
@@ -155,6 +161,52 @@ export async function POST(req: NextRequest) {
         return { item: content };
       }
 
+      if (body.entity === "admin") {
+        const nama = String(body.payload.nama || "").trim();
+        const email = String(body.payload.email || "").trim().toLowerCase();
+        const role_label = String(body.payload.role_label || "Admin Operasional Dishub").trim();
+        const password = String(body.payload.password || "");
+        const totp_code = String(body.payload.totp_code || "").trim();
+
+        if (nama.length < 3) {
+          return { error: "Nama admin wajib diisi minimal 3 karakter." };
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return { error: "Format email admin tidak valid." };
+        }
+        if (password.length < 8) {
+          return { error: "Kata sandi admin minimal 8 karakter." };
+        }
+        if (!/^\d{6}$/.test(totp_code)) {
+          return { error: "Kode 2FA admin harus 6 digit angka." };
+        }
+        db.admins = db.admins || [];
+        if (db.admins.some((a) => a.email.trim().toLowerCase() === email)) {
+          return { error: "Email admin sudah terdaftar." };
+        }
+
+        const newAdmin = {
+          id: `admin-${Date.now()}`,
+          nama,
+          email,
+          role_label,
+          password_hash: hashPassword(password),
+          totp_code,
+          active: true,
+          created_at: now,
+        };
+        db.admins.push(newAdmin);
+        appendAuditLog(db, {
+          admin_email: admin.email,
+          action: "CREATE_ADMIN",
+          entity: `AdminAccount:${newAdmin.id}`,
+          before_value: "-",
+          after_value: `${newAdmin.nama} (${newAdmin.email})`,
+          ip_address: ip,
+        });
+        return { item: sanitizeAdminAccount(newAdmin) };
+      }
+
       return { error: "Entitas tidak valid." };
     });
 
@@ -175,7 +227,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
-      entity: "field_team" | "category" | "content" | "user";
+      entity: "field_team" | "category" | "content" | "user" | "admin";
       id: string;
       updates: Record<string, unknown>;
     };
@@ -258,6 +310,25 @@ export async function PATCH(req: NextRequest) {
           ip_address: ip,
         });
         return { item: user };
+      }
+
+      if (body.entity === "admin") {
+        const target = (db.admins || []).find((a) => a.id === body.id);
+        if (!target) return { error: "Akun admin tidak ditemukan." };
+        if (target.id === admin.id && body.updates.active === false) {
+          return { error: "Anda tidak dapat menonaktifkan akun admin yang sedang dipakai." };
+        }
+        const before = `active=${target.active}`;
+        if (typeof body.updates.active === "boolean") target.active = body.updates.active;
+        appendAuditLog(db, {
+          admin_email: admin.email,
+          action: "UPDATE_ADMIN_STATUS",
+          entity: `AdminAccount:${target.id}`,
+          before_value: before,
+          after_value: `active=${target.active}`,
+          ip_address: ip,
+        });
+        return { item: sanitizeAdminAccount(target) };
       }
 
       return { error: "Entitas tidak valid." };

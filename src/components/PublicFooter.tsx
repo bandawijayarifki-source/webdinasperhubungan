@@ -75,12 +75,12 @@ export function PublicFooter() {
             <ul className="space-y-2.5 text-sm">
               <li>
                 <Link href="/lacak" className="hover:text-[#F2C230] transition-colors">
-                  Lacak Nomor Tiket
+                  Lacak Laporan
                 </Link>
               </li>
               <li>
                 <Link href="/login" className="hover:text-[#F2C230] transition-colors">
-                  Portal Login Masyarakat
+                  Portal Masuk (Masyarakat &amp; Admin)
                 </Link>
               </li>
               <li>
@@ -95,11 +95,11 @@ export function PublicFooter() {
               </li>
               <li className="pt-2 border-t border-white/10">
                 <Link
-                  href="/admin/login"
+                  href="/admin"
                   className="inline-flex items-center gap-1.5 text-xs text-sky-200/80 hover:text-[#F2C230] transition-colors"
                 >
                   <Shield className="w-3.5 h-3.5" />
-                  <span>Portal Super Admin Dishub</span>
+                  <span>Panel Admin Dishub</span>
                 </Link>
               </li>
             </ul>

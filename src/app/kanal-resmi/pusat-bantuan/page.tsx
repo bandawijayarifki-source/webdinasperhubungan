@@ -61,7 +61,7 @@ export default function PusatBantuanPage() {
               Pusat Bantuan & Email Resmi Dishub
             </h1>
             <p className="text-sm sm:text-base text-slate-600 mt-1.5 max-w-3xl">
-              Bantuan kendala login, pemulihan akun masyarakat, pertanyaan seputar status tiket,
+              Bantuan kendala login, pemulihan akun masyarakat, pertanyaan seputar status laporan,
               atau korespondensi resmi instansi Dinas Perhubungan Kota Bandar Lampung.
             </p>
           </div>
@@ -77,7 +77,7 @@ export default function PusatBantuanPage() {
                   </div>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Sertakan nomor tiket (jika sudah melapor) atau email/nomor HP terdaftar apabila
+                  Sertakan nomor laporan (jika sudah melapor) atau email/nomor HP terdaftar apabila
                   membutuhkan bantuan kendala akun.
                 </p>
                 <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-950 flex items-start gap-2">
@@ -85,7 +85,7 @@ export default function PusatBantuanPage() {
                   <span>
                     <strong>Penting:</strong> Untuk laporan pelanggaran parkir di lapangan, tetap
                     gunakan tombol <strong>Buat Pengaduan</strong> agar langsung tercatat dalam
-                    sistem peta & tiket otomatis.
+                    sistem peta &amp; nomor laporan otomatis.
                   </span>
                 </div>
               </div>
@@ -148,7 +148,7 @@ export default function PusatBantuanPage() {
                   >
                     <option>Kendala Login &amp; Pendaftaran Akun</option>
                     <option>Pemulihan Akun Masyarakat</option>
-                    <option>Pertanyaan Status Tiket</option>
+                    <option>Pertanyaan Status Laporan</option>
                     <option>Korespondensi Resmi / Lainnya</option>
                   </select>
                 </div>

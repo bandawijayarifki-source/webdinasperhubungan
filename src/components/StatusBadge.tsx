@@ -28,17 +28,22 @@ export function StatusBadge({
     switch (status) {
       case "Draf":
         return FileEdit;
+      case "Baru":
       case "Menunggu":
         return Clock;
+      case "Diverifikasi":
       case "Verifikasi":
         return SearchCheck;
       case "Koordinasi":
         return GitMerge;
+      case "Diteruskan ke Petugas":
       case "Disposisi":
         return Send;
+      case "Dalam Penanganan":
       case "Proses":
       case "Tindak Lanjut":
         return HardHat;
+      case "Menunggu Validasi":
       case "Validasi":
         return ShieldCheck;
       case "Selesai":

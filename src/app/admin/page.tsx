@@ -3,21 +3,17 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
-  Camera,
   CheckCircle2,
   Clock,
-  CopyCheck,
   Flame,
   MapPin,
   Printer,
+  Radio,
   Search,
   Send,
-  ShieldAlert,
-  User,
   X,
-  XCircle,
 } from "lucide-react";
+import { AdminComplaintDetailPanel } from "@/components/AdminComplaintDetailPanel";
 import { AdminShell } from "@/components/AdminShell";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ALL_COMPLAINT_STATUSES } from "@/lib/constants";
@@ -46,21 +42,6 @@ interface AdminStats {
   };
 }
 
-function makeFollowupProofSvg(ticket: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360">
-    <rect width="600" height="360" fill="#ECFDF5"/>
-    <rect x="30" y="30" width="540" height="300" rx="16" fill="#FFFFFF" stroke="#21865B" stroke-width="3"/>
-    <rect x="60" y="64" width="480" height="46" rx="10" fill="#173B67"/>
-    <text x="80" y="93" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#F2C230">BUKTI TINDAK LANJUT DISHUB BANDAR LAMPUNG</text>
-    <text x="60" y="152" font-family="Arial, sans-serif" font-size="18" font-weight="bold" fill="#173B67">Tiket: ${ticket}</text>
-    <text x="60" y="182" font-family="Arial, sans-serif" font-size="14" fill="#21865B">Penanganan lapangan selesai &amp; lokasi kembali tertib.</text>
-    <rect x="60" y="216" width="220" height="72" rx="10" fill="#EAF3FB"/>
-    <text x="78" y="248" font-family="Arial, sans-serif" font-size="13" font-weight="bold" fill="#173B67">Tervalidasi Super Admin</text>
-    <text x="78" y="270" font-family="Arial, sans-serif" font-size="12" fill="#475569">Dokumentasi Lapangan Dishub</text>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 export default function AdminDashboardPage() {
   const [complaints, setComplaints] = useState<AdminComplaintRow[]>([]);
   const [hotspots, setHotspots] = useState<HotspotLocation[]>([]);
@@ -76,24 +57,11 @@ export default function AdminDashboardPage() {
 
   const [bulkModalSpot, setBulkModalSpot] = useState<HotspotLocation | null>(null);
   const [bulkTeamId, setBulkTeamId] = useState("");
-  const [bulkStatus, setBulkStatus] = useState<ComplaintStatus>("Disposisi");
+  const [bulkStatus, setBulkStatus] = useState<ComplaintStatus>("Diteruskan ke Petugas");
   const [bulkNotePublic, setBulkNotePublic] = useState("");
   const [bulkNoteInternal, setBulkNoteInternal] = useState("");
 
   const [selectedTicket, setSelectedTicket] = useState<string>("LPB-2026-00412");
-  const [selectedTeamId, setSelectedTeamId] = useState("");
-  const [internalNote, setInternalNote] = useState("");
-  const [publicNote, setPublicNote] = useState("");
-  const [duplicateOf, setDuplicateOf] = useState("");
-  const [followupProof, setFollowupProof] = useState<{
-    file_name: string;
-    data_url: string;
-    mime_type: string;
-    file_size: number;
-  } | null>(null);
-
-  const [showRejectModal, setShowRejectModal] = useState(false);
-  const [rejectReason, setRejectReason] = useState("");
   const [actionFeedback, setActionFeedback] = useState<{
     type: "ok" | "err";
     text: string;
@@ -124,76 +92,10 @@ export default function AdminDashboardPage() {
   const activeRow =
     complaints.find((c) => c.ticket_number === selectedTicket) ?? complaints[0] ?? null;
 
-  useEffect(() => {
-    if (activeRow) {
-      setSelectedTeamId(activeRow.assignment?.field_team_id || fieldTeams[0]?.id || "");
-      setInternalNote(activeRow.assignment?.note || "");
-      const latest = activeRow.timeline[activeRow.timeline.length - 1];
-      setPublicNote(latest?.note_public || "");
-      setFollowupProof(null);
-    }
-  }, [activeRow?.ticket_number, fieldTeams]);
-
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
     loadComplaints();
-  };
-
-  const handleFollowupUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setFollowupProof({
-        file_name: file.name,
-        data_url: String(reader.result),
-        mime_type: file.type || "image/jpeg",
-        file_size: file.size,
-      });
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const runAdminAction = async (
-    nextStatus: ComplaintStatus,
-    extra?: Record<string, unknown>
-  ) => {
-    if (!activeRow) return;
-    setSaving(true);
-    setActionFeedback(null);
-    try {
-      const res = await fetch(
-        `/api/admin/complaints/${encodeURIComponent(activeRow.ticket_number)}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            status: nextStatus,
-            note_public: publicNote,
-            note_internal: internalNote,
-            field_team_id: selectedTeamId || undefined,
-            ...extra,
-          }),
-        }
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        setActionFeedback({ type: "err", text: data.error || "Aksi gagal." });
-      } else {
-        setActionFeedback({
-          type: "ok",
-          text: `Tiket ${activeRow.ticket_number} diperbarui ke status "${nextStatus}" dan tercatat di Audit Log.`,
-        });
-        setShowRejectModal(false);
-        setRejectReason("");
-        await loadComplaints();
-      }
-    } catch {
-      setActionFeedback({ type: "err", text: "Kesalahan jaringan saat memperbarui tiket." });
-    } finally {
-      setSaving(false);
-    }
   };
 
   const handleBulkHotspotAction = async (e: React.FormEvent) => {
@@ -220,7 +122,7 @@ export default function AdminDashboardPage() {
       } else {
         setActionFeedback({
           type: "ok",
-          text: `${data.count} tiket di ${bulkModalSpot.corridor} (${data.tickets.join(", ")}) berhasil ditindaklanjuti ke status "${bulkStatus}" dan tercatat di Audit Log.`,
+          text: `${data.count} laporan di ${bulkModalSpot.corridor} (${data.tickets.join(", ")}) berhasil ditindaklanjuti ke status "${bulkStatus}" dan tercatat di Audit Log.`,
         });
         setBulkModalSpot(null);
         await loadComplaints();
@@ -371,7 +273,7 @@ export default function AdminDashboardPage() {
                               : "bg-emerald-50 text-[#21865B]"
                           }`}
                         >
-                          {spot.pendingLiveCount} tiket aktif menunggu/proses
+                          {spot.pendingLiveCount} laporan aktif menunggu/proses
                         </span>
                         {spot.overdueCount > 0 && (
                           <span className="px-2 py-0.5 rounded bg-red-100 text-[#C43D3D] font-bold">
@@ -391,7 +293,7 @@ export default function AdminDashboardPage() {
                         }}
                         className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-[11px] font-bold text-[#173B67] cursor-pointer"
                       >
-                        {isActive ? "Tampilkan Semua" : `Lihat Tiket (${spot.activeLiveCount})`}
+                        {isActive ? "Tampilkan Semua" : `Lihat Laporan (${spot.activeLiveCount})`}
                       </button>
                       {spot.pendingLiveCount > 0 && (
                         <button
@@ -399,12 +301,12 @@ export default function AdminDashboardPage() {
                           onClick={() => {
                             setBulkModalSpot(spot);
                             setBulkTeamId(spot.recommendedTeamId || fieldTeams[0]?.id || "");
-                            setBulkStatus("Disposisi");
+                            setBulkStatus("Dalam Penanganan");
                             setBulkNotePublic(
                               `Tim Dishub diterjunkan untuk penertiban terpadu di ${spot.corridor}.`
                             );
                             setBulkNoteInternal(
-                              `Penanganan hotspot berulang di ${spot.corridor} (${spot.pendingLiveCount} tiket aktif).`
+                              `Penanganan hotspot berulang di ${spot.corridor} (${spot.pendingLiveCount} laporan aktif).`
                             );
                           }}
                           className="px-2.5 py-1.5 rounded-lg bg-[#173B67] hover:bg-[#245A91] text-white text-[11px] font-bold cursor-pointer"
@@ -427,7 +329,7 @@ export default function AdminDashboardPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-[#173B67]">Daftar Pengaduan Masuk</h2>
                 <span className="text-xs text-slate-500">
-                  {complaints.length} tiket aktif ditemukan
+                  {complaints.length} laporan aktif ditemukan
                 </span>
               </div>
 
@@ -438,7 +340,7 @@ export default function AdminDashboardPage() {
                     type="text"
                     value={searchQ}
                     onChange={(e) => setSearchQ(e.target.value)}
-                    placeholder="Cari tiket / pelapor / jalan..."
+                    placeholder="Cari no. laporan / pelapor / jalan..."
                     className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
                   />
                 </div>
@@ -474,7 +376,7 @@ export default function AdminDashboardPage() {
                 <table className="w-full text-left border-collapse">
                   <thead className="bg-[#F4F6F8] text-[11px] font-bold text-slate-600 uppercase">
                     <tr>
-                      <th className="px-4 py-3">Tiket</th>
+                      <th className="px-4 py-3">No. Laporan</th>
                       <th className="px-4 py-3">Pelapor</th>
                       <th className="px-4 py-3">Kategori &amp; Wilayah</th>
                       <th className="px-4 py-3">Status</th>
@@ -514,7 +416,15 @@ export default function AdminDashboardPage() {
                             <div className="font-semibold text-[#173B67]">
                               {row.category_name}
                             </div>
-                            <div className="text-slate-500">{row.kecamatan}</div>
+                            <div className="text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span>{row.kecamatan}</span>
+                              {row.location_source === "sherlok_gps" && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-blue-50 text-[#1A73E8] border border-blue-200 text-[10px] font-bold">
+                                  <Radio className="w-2.5 h-2.5" />
+                                  Sherlok GPS
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3">
                             <StatusBadge status={row.status} />
@@ -540,7 +450,7 @@ export default function AdminDashboardPage() {
                               }}
                               className="px-3 py-1.5 rounded-lg bg-[#EAF3FB] text-[#173B67] font-bold hover:bg-blue-100 cursor-pointer"
                             >
-                              {row.status === "Menunggu" ? "Verifikasi" : "Detail"}
+                              {row.status === "Baru" || row.status === "Menunggu" ? "Periksa" : "Detail"}
                             </button>
                           </td>
                         </tr>
@@ -577,322 +487,16 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* Right Detail & Action Panel */}
-          <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 space-y-4">
-            {!activeRow ? (
-              <div className="text-sm text-slate-500 text-center py-8">
-                Pilih laporan dari tabel di sebelah kiri.
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                  <div>
-                    <div className="text-xs text-slate-500">Detail &amp; Verifikasi Laporan</div>
-                    <div className="text-lg font-extrabold text-[#173B67]">
-                      {activeRow.ticket_number}
-                    </div>
-                  </div>
-                  <StatusBadge status={activeRow.status} size="md" />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="rounded-xl bg-[#F4F6F8] border border-slate-200 p-3">
-                    <div className="text-slate-500 font-semibold flex items-center gap-1">
-                      <User className="w-3.5 h-3.5 text-[#245A91]" />
-                      Pelapor (Khusus Admin)
-                    </div>
-                    <div className="font-bold text-[#173B67] mt-1">
-                      {activeRow.reporter?.nama || "-"}
-                    </div>
-                    <div className="text-slate-600">{activeRow.reporter?.no_hp || "-"}</div>
-                  </div>
-                  <div className="rounded-xl bg-[#F4F6F8] border border-slate-200 p-3">
-                    <div className="text-slate-500 font-semibold">Tim Lapangan Ditugaskan</div>
-                    <select
-                      value={selectedTeamId}
-                      onChange={(e) => setSelectedTeamId(e.target.value)}
-                      aria-label="Pilih tim lapangan"
-                      className="mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-[#173B67]"
-                    >
-                      <option value="">-- Pilih Tim Lapangan --</option>
-                      {fieldTeams
-                        .filter((t) => t.active)
-                        .map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="text-xs space-y-1">
-                  <div className="font-bold text-[#173B67]">
-                    {activeRow.category_name} • Kec. {activeRow.kecamatan}
-                  </div>
-                  <div className="text-slate-600">
-                    {activeRow.address} ({activeRow.latitude}, {activeRow.longitude})
-                  </div>
-                  <p className="text-slate-700 bg-[#F4F6F8] p-3 rounded-xl border border-slate-200 leading-relaxed mt-1.5">
-                    {activeRow.description}
-                  </p>
-                </div>
-
-                {/* Photos */}
-                {activeRow.media.length > 0 && (
-                  <div className="grid grid-cols-2 gap-2">
-                    {activeRow.media.map((m) => (
-                      <div
-                        key={m.id}
-                        className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50"
-                      >
-                        <img
-                          src={m.data_url}
-                          alt={m.file_name}
-                          className="w-full h-24 object-cover"
-                        />
-                        <div className="px-2 py-1 text-[10px] font-semibold text-slate-600 truncate">
-                          {m.kind === "followup" ? "Bukti Selesai" : "Bukti Pelapor"}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Internal vs Public notes */}
-                <div className="space-y-3 pt-1">
-                  <div>
-                    <label className="block text-xs font-bold text-[#173B67] mb-1">
-                      Catatan Internal Admin (Tidak Tampil Publik)
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={internalNote}
-                      onChange={(e) => setInternalNote(e.target.value)}
-                      placeholder="Contoh: Sudah dikoordinasikan dengan Regu II Patroli Parkir."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-amber-50/40"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-[#173B67] mb-1">
-                      Tanggapan Publik (Tampil di Pelacakan Tiket)
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={publicNote}
-                      onChange={(e) => setPublicNote(e.target.value)}
-                      placeholder="Contoh: Tim lapangan sedang menertibkan parkir di ruas Jl. Radin Intan."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-[#EAF3FB]/40"
-                    />
-                  </div>
-                </div>
-
-                {/* Follow-up proof attachment for Selesai */}
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-[#21865B]">
-                    <span className="flex items-center gap-1.5">
-                      <Camera className="w-4 h-4" />
-                      Bukti Tindak Lanjut Lapangan (Wajib sebelum Selesai)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFollowupProof({
-                          file_name: `bukti_lapangan_${activeRow.ticket_number}.svg`,
-                          data_url: makeFollowupProofSvg(activeRow.ticket_number),
-                          mime_type: "image/svg+xml",
-                          file_size: 42000,
-                        })
-                      }
-                      className="text-[11px] underline text-[#173B67] cursor-pointer"
-                    >
-                      Gunakan Bukti Simulasi
-                    </button>
-                  </div>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFollowupUpload}
-                    className="block w-full text-xs text-slate-600"
-                  />
-                  {followupProof && (
-                    <div className="text-[11px] font-semibold text-[#21865B]">
-                      Siap diunggah: {followupProof.file_name}
-                    </div>
-                  )}
-                </div>
-
-                {/* Action buttons */}
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => runAdminAction("Verifikasi")}
-                    className="px-3 py-2 rounded-xl bg-[#EAF3FB] hover:bg-blue-100 text-[#173B67] text-xs font-bold cursor-pointer"
-                  >
-                    Verifikasi
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => runAdminAction("Disposisi")}
-                    className="px-3 py-2 rounded-xl bg-[#245A91] hover:bg-[#173B67] text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Koordinasi / Disposisi
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => runAdminAction("Tindak Lanjut")}
-                    className="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold cursor-pointer"
-                  >
-                    Tindak Lanjut
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() =>
-                      runAdminAction("Selesai", {
-                        followup_media: followupProof ? [followupProof] : undefined,
-                      })
-                    }
-                    className="px-3 py-2 rounded-xl bg-[#21865B] hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                  >
-                    Selesaikan + Bukti
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() =>
-                      runAdminAction("Perlu Dilengkapi", {
-                        clarification_request:
-                          publicNote ||
-                          "Mohon lengkapi patokan lokasi atau foto tambahan yang lebih jelas.",
-                      })
-                    }
-                    className="px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-amber-900 text-xs font-bold cursor-pointer"
-                  >
-                    Minta Kelengkapan
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => setShowRejectModal(true)}
-                    className="px-3 py-2 rounded-xl border border-red-300 bg-white hover:bg-red-50 text-[#C43D3D] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <XCircle className="w-3.5 h-3.5" />
-                    Tolak dengan Alasan
-                  </button>
-                </div>
-
-                {/* Formal PDF Evidence Letter Button (Highlighted when Selesai) */}
-                {activeRow.status === "Selesai" ? (
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 space-y-2">
-                    <div className="text-xs font-bold text-[#21865B] flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Pengaduan Telah Diselesaikan — Surat Bukti Siap Dicetak</span>
-                    </div>
-                    <Link
-                      href={`/surat-bukti/${encodeURIComponent(activeRow.ticket_number)}`}
-                      target="_blank"
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#173B67] hover:bg-[#245A91] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-xs"
-                    >
-                      <Printer className="w-4 h-4 text-[#F2C230]" />
-                      <span>Cetak Surat Bukti Berkas Laporan (Format PDF)</span>
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="pt-1">
-                    <Link
-                      href={`/surat-bukti/${encodeURIComponent(activeRow.ticket_number)}`}
-                      target="_blank"
-                      className="w-full py-2 px-3 rounded-xl border border-slate-300 bg-[#F4F6F8] hover:bg-slate-100 text-[#173B67] text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      <span>Pratinjau / Cetak Berkas Kasus (PDF)</span>
-                    </Link>
-                  </div>
-                )}
-
-                {/* Duplicate link helper */}
-                <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={duplicateOf}
-                    onChange={(e) => setDuplicateOf(e.target.value)}
-                    placeholder="Tiket utama (mis. LPB-2026-00412)"
-                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() =>
-                      runAdminAction("Duplikat", {
-                        duplicate_of: duplicateOf,
-                      })
-                    }
-                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <CopyCheck className="w-3.5 h-3.5" />
-                    Tandai Duplikat
-                  </button>
-                </div>
-              </>
-            )}
+          <div className="xl:col-span-5">
+            <AdminComplaintDetailPanel
+              complaint={activeRow}
+              fieldTeams={fieldTeams}
+              onUpdated={loadComplaints}
+              onFeedback={setActionFeedback}
+            />
           </div>
         </div>
       </div>
-
-      {/* Confirmation modal for Reject */}
-      {showRejectModal && activeRow && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
-            <div className="flex items-center gap-2.5 text-[#C43D3D]">
-              <ShieldAlert className="w-6 h-6" />
-              <h3 className="text-lg font-bold">Konfirmasi Penolakan Laporan</h3>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Anda akan menolak laporan <strong>{activeRow.ticket_number}</strong>. Sesuai aturan
-              layanan Dishub, penolakan wajib menyertakan alasan yang dapat dipahami oleh pelapor
-              dan dicatat pada Audit Log.
-            </p>
-            <textarea
-              rows={3}
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Tuliskan alasan penolakan yang jelas..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowRejectModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() =>
-                  runAdminAction("Ditolak", {
-                    rejection_reason: rejectReason,
-                    note_public: rejectReason,
-                  })
-                }
-                className="px-4 py-2 rounded-xl bg-[#C43D3D] hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <AlertTriangle className="w-3.5 h-3.5" />
-                Konfirmasi Tolak Laporan
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Bulk Hotspot Follow-Up Modal */}
       {bulkModalSpot && (
@@ -924,8 +528,8 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="rounded-xl bg-[#EAF3FB] border border-blue-200 p-3 text-xs text-[#173B67]">
-              Tindakan ini akan memperbarui <strong>{bulkModalSpot.pendingLiveCount} tiket aktif</strong>{" "}
-              di ruas {bulkModalSpot.corridor} sekaligus dan mencatat setiap tiket ke Audit Log.
+              Tindakan ini akan memperbarui <strong>{bulkModalSpot.pendingLiveCount} laporan aktif</strong>{" "}
+              di ruas {bulkModalSpot.corridor} sekaligus dan mencatat setiap laporan ke Audit Log.
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -938,11 +542,8 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setBulkStatus(e.target.value as ComplaintStatus)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
                 >
-                  <option value="Verifikasi">Verifikasi</option>
-                  <option value="Koordinasi">Koordinasi</option>
-                  <option value="Disposisi">Disposisi</option>
-                  <option value="Proses">Proses</option>
-                  <option value="Tindak Lanjut">Tindak Lanjut</option>
+                  <option value="Dalam Penanganan">Dalam Penanganan</option>
+                  <option value="Ditolak">Ditolak</option>
                 </select>
               </div>
               <div>
@@ -967,7 +568,7 @@ export default function AdminDashboardPage() {
 
             <div>
               <label className="block text-xs font-bold text-[#173B67] mb-1">
-                Tanggapan Publik (Tampil di Pelacakan Tiket Warga)
+                Tanggapan Publik (Tampil di Lacak Laporan Warga)
               </label>
               <textarea
                 rows={2}

@@ -1,5 +1,19 @@
 import { BANDAR_LAMPUNG_KECAMATAN } from "./constants";
-import { DatabaseState } from "./types";
+import { hashPassword } from "./password";
+import { AdminAccount, DatabaseState } from "./types";
+
+export function createDefaultSuperAdmin(): AdminAccount {
+  return {
+    id: "admin-1",
+    nama: "Super Admin Dishub",
+    email: "superadmin@dishub.bandarlampungkota.go.id",
+    role_label: "Bidang Pengendalian Dishub",
+    password_hash: hashPassword("DishubBL2026!"),
+    totp_code: "749201",
+    active: true,
+    created_at: "2026-01-01T08:00:00+07:00",
+  };
+}
 
 function makeEvidenceSvgDataUrl(title: string, subtitle: string, accent = "#245A91"): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
@@ -28,6 +42,7 @@ function makeEvidenceSvgDataUrl(title: string, subtitle: string, accent = "#245A
 
 export function createInitialSeed(): DatabaseState {
   return {
+    admins: [createDefaultSuperAdmin()],
     users: [
       {
         id: "usr-siti",
@@ -109,10 +124,10 @@ export function createInitialSeed(): DatabaseState {
       {
         id: "cat-jukir",
         slug: "pungutan-jukir",
-        name: "Pungutan & Juru Parkir",
-        short_name: "Juru Parkir",
+        name: "Jukir Liar & Pungutan Parkir",
+        short_name: "Jukir Liar",
         description:
-          "Laporan tarif parkir tidak sesuai ketentuan, tidak adanya karcis resmi, atau praktik juru parkir tidak berizin.",
+          "Laporan juru parkir liar tidak berizin, tarif parkir tidak sesuai ketentuan, atau tidak adanya karcis resmi Dishub.",
         sla_hours: 24,
         active: true,
       },
@@ -124,7 +139,7 @@ export function createInitialSeed(): DatabaseState {
         description:
           "Rambu larangan parkir rusak, tertutup pepohonan, atau marka area parkir yang sudah pudar dan perlu pengecatan ulang.",
         sla_hours: 72,
-        active: true,
+        active: false,
       },
       {
         id: "cat-apill",
@@ -134,7 +149,7 @@ export function createInitialSeed(): DatabaseState {
         description:
           "Gangguan lampu pengatur lalu lintas padam, berkedip tidak normal, atau durasi simpang yang memicu antrean panjang.",
         sla_hours: 12,
-        active: true,
+        active: false,
       },
       {
         id: "cat-angkutan",
@@ -154,7 +169,7 @@ export function createInitialSeed(): DatabaseState {
         description:
           "Usulan penataan kantong parkir, pembatas jalan (road barrier), dan kelengkapan keselamatan di ruas jalan kota.",
         sla_hours: 96,
-        active: true,
+        active: false,
       },
       {
         id: "cat-parkir-mengganggu",
@@ -164,7 +179,7 @@ export function createInitialSeed(): DatabaseState {
         description:
           "Kendaraan yang menutup akses keluar-masuk rumah sakit, sekolah, pemadam, atau garasi warga di ruas jalan kota.",
         sla_hours: 12,
-        active: true,
+        active: false,
       },
       {
         id: "cat-lainnya",
@@ -174,7 +189,7 @@ export function createInitialSeed(): DatabaseState {
         description:
           "Pengaduan fasilitas dan layanan perhubungan lainnya yang masih termasuk kewenangan Dinas Perhubungan Kota Bandar Lampung.",
         sla_hours: 72,
-        active: true,
+        active: false,
       },
     ],
     field_teams: [
@@ -267,7 +282,7 @@ export function createInitialSeed(): DatabaseState {
             id: "tl-412-1",
             complaint_id: "cmp-412",
             status: "Menunggu",
-            note_public: "Laporan diterima sistem dengan nomor tiket LPB-2026-00412.",
+            note_public: "Laporan diterima sistem dengan nomor laporan LPB-2026-00412.",
             actor_name: "Sistem LAPORPARKIR BL",
             actor_role: "Sistem",
             created_at: "2026-12-04T14:15:00+07:00",
@@ -426,7 +441,7 @@ export function createInitialSeed(): DatabaseState {
             id: "tl-410-1",
             complaint_id: "cmp-410",
             status: "Menunggu",
-            note_public: "Laporan gangguan APILL diterima dengan nomor tiket LPB-2026-00410.",
+            note_public: "Laporan gangguan APILL diterima dengan nomor laporan LPB-2026-00410.",
             actor_name: "Sistem LAPORPARKIR BL",
             actor_role: "Sistem",
             created_at: "2026-12-02T08:00:00+07:00",
@@ -1049,7 +1064,7 @@ export function createInitialSeed(): DatabaseState {
         id: "cnt-faq-1",
         type: "faq",
         title: "Apakah saya harus login untuk melacak status laporan?",
-        body: "Tidak. Pengunjung dapat langsung memasukkan nomor tiket pada panel Lacak Laporan di beranda atau halaman Lacak Laporan untuk melihat status terkini dan riwayat publik tanpa login.",
+        body: "Tidak. Pengunjung dapat langsung memasukkan nomor laporan pada panel Lacak Laporan di beranda atau halaman Lacak Laporan untuk melihat status terkini dan riwayat publik tanpa login.",
         status: "published",
         published_at: "2026-11-01T08:00:00+07:00",
       },
@@ -1089,7 +1104,7 @@ export function createInitialSeed(): DatabaseState {
         id: "cnt-kan-1",
         type: "kanal",
         title: "Portal Web LAPORPARKIR BL",
-        body: "Kanal utama pengaduan digital Dinas Perhubungan Kota Bandar Lampung yang aktif 24 jam dengan unggah foto, titik peta, dan pelacakan nomor tiket otomatis.",
+        body: "Kanal utama pengaduan digital Dinas Perhubungan Kota Bandar Lampung yang aktif 24 jam dengan unggah foto, titik peta, dan pelacakan nomor laporan otomatis.",
         meta: "Aktif 24 Jam (Kanal Utama)",
         status: "published",
         published_at: "2026-11-01T08:00:00+07:00",
@@ -1098,7 +1113,7 @@ export function createInitialSeed(): DatabaseState {
         id: "cnt-kan-2",
         type: "kanal",
         title: "Loket Pelayanan Dishub",
-        body: "Pengaduan tatap muka langsung di Kantor Dinas Perhubungan Kota Bandar Lampung dengan pendampingan petugas loket untuk mendaftarkan tiket ke sistem.",
+        body: "Pengaduan tatap muka langsung di Kantor Dinas Perhubungan Kota Bandar Lampung dengan pendampingan petugas loket untuk mendaftarkan laporan ke sistem.",
         meta: "Senin – Jumat, 08:00 – 15:30 WIB",
         status: "published",
         published_at: "2026-11-01T08:00:00+07:00",

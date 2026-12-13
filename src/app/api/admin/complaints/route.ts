@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAdmin } from "@/lib/auth";
+import { normalizeWorkflowStatus } from "@/lib/constants";
 import { computeAdminHotspots, computeAggregatedStats, readDb } from "@/lib/store";
 
 export async function GET(req: NextRequest) {
@@ -34,7 +35,9 @@ export async function GET(req: NextRequest) {
       };
     })
     .filter((c) => {
-      if (status !== "all" && c.status !== status) return false;
+      if (status !== "all" && c.status !== status && normalizeWorkflowStatus(c.status) !== status) {
+        return false;
+      }
       if (category !== "all" && c.category_id !== category) return false;
       if (kecamatan !== "all" && c.kecamatan !== kecamatan) return false;
       if (corridor !== "all" && c.road_corridor !== corridor) return false;

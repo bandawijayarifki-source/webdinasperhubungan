@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentCitizen } from "@/lib/auth";
 import { generateTicketNumber, readDb, toPublicComplaint, updateDb } from "@/lib/store";
-import { Complaint, PrivacyLevel } from "@/lib/types";
+import { Complaint, LocationSource, PrivacyLevel } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
   const mine = req.nextUrl.searchParams.get("mine");
@@ -51,6 +51,9 @@ export async function POST(req: NextRequest) {
       address?: string;
       latitude?: number;
       longitude?: number;
+      location_source?: LocationSource;
+      location_accuracy_m?: number;
+      location_shared_at?: string;
       privacy_level?: PrivacyLevel;
       truth_confirmed?: boolean;
       media?: Array<{
@@ -111,6 +114,21 @@ export async function POST(req: NextRequest) {
       const roadMatch = address.match(/(Jl\.?\s+[^,(\n]+)/i);
       const roadCorridor = roadMatch ? roadMatch[1].trim() : `Area ${kecamatan}`;
 
+      const locationSource: LocationSource =
+        body.location_source === "sherlok_gps" ? "sherlok_gps" : "manual_pin";
+      const locationAccuracy =
+        typeof body.location_accuracy_m === "number" &&
+        Number.isFinite(body.location_accuracy_m) &&
+        body.location_accuracy_m > 0
+          ? Math.round(body.location_accuracy_m)
+          : undefined;
+      const locationSharedAt =
+        locationSource === "sherlok_gps"
+          ? typeof body.location_shared_at === "string" && body.location_shared_at
+            ? body.location_shared_at
+            : now.toISOString()
+          : undefined;
+
       const complaint: Complaint = {
         id: complaintId,
         ticket_number: ticketNumber,
@@ -122,10 +140,19 @@ export async function POST(req: NextRequest) {
         kecamatan,
         address,
         road_corridor: roadCorridor,
-        latitude: typeof body.latitude === "number" ? body.latitude : -5.4201,
-        longitude: typeof body.longitude === "number" ? body.longitude : 105.258,
+        latitude:
+          typeof body.latitude === "number" && Number.isFinite(body.latitude)
+            ? body.latitude
+            : -5.4201,
+        longitude:
+          typeof body.longitude === "number" && Number.isFinite(body.longitude)
+            ? body.longitude
+            : 105.258,
+        location_source: locationSource,
+        ...(locationAccuracy !== undefined ? { location_accuracy_m: locationAccuracy } : {}),
+        ...(locationSharedAt ? { location_shared_at: locationSharedAt } : {}),
         privacy_level: body.privacy_level === "private" ? "private" : "public",
-        status: "Menunggu",
+        status: "Baru",
         sla_deadline: slaDeadline,
         media: mediaList.map((m, idx) => ({
           id: `med-${Date.now()}-${idx}`,
@@ -141,10 +168,12 @@ export async function POST(req: NextRequest) {
           {
             id: `tl-${Date.now()}`,
             complaint_id: complaintId,
-            status: "Menunggu",
-            note_public: `Laporan diterima sistem dengan nomor tiket ${ticketNumber}.${
-              body.privacy_level === "private" ? " (Mode Laporan Privat aktif)." : ""
-            }`,
+            status: "Baru",
+            note_public: `Laporan diterima sistem dengan nomor laporan ${ticketNumber}.${
+              locationSource === "sherlok_gps"
+                ? " (Titik Sherlok GPS langsung terlampir)."
+                : ""
+            }${body.privacy_level === "private" ? " (Mode Laporan Privat aktif)." : ""}`,
             actor_name: "Sistem LAPORPARKIR BL",
             actor_role: "Sistem",
             created_at: now.toISOString(),

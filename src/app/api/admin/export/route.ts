@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
   });
 
   const header = [
-    "Nomor Tiket",
+    "Nomor Laporan",
     "Tanggal Masuk",
     "Kategori",
     "Kecamatan",

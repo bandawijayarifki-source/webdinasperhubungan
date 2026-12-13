@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { readDb } from "./store";
-import { AdminUser, CitizenUser, PublicCitizenUser } from "./types";
+import { AdminAccount, AdminUser, CitizenUser, PublicCitizenUser } from "./types";
 
 const SESSION_SECRET = process.env.LAPORPARKIR_SECRET || "laporparkir-bl-dev-secret-2026";
 export const CITIZEN_COOKIE = "lpb_citizen_session";
@@ -58,21 +58,21 @@ export function sanitizeCitizenUser(user: CitizenUser): PublicCitizenUser {
   return safeUser;
 }
 
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
-  return `${salt}:${derived}`;
+export function sanitizeAdminAccount(admin: AdminAccount): AdminUser & {
+  active: boolean;
+  created_at: string;
+} {
+  return {
+    id: admin.id,
+    nama: admin.nama,
+    email: admin.email,
+    role_label: admin.role_label,
+    active: admin.active,
+    created_at: admin.created_at,
+  };
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
-  const parts = storedHash.split(":");
-  if (parts.length !== 2) return false;
-  const [salt, expectedHex] = parts;
-  const derived = crypto.scryptSync(password, salt, 64);
-  const expected = Buffer.from(expectedHex, "hex");
-  if (derived.length !== expected.length) return false;
-  return crypto.timingSafeEqual(derived, expected);
-}
+export { hashPassword, verifyPassword } from "./password";
 
 export async function getCurrentCitizen(): Promise<PublicCitizenUser | null> {
   const cookieStore = await cookies();
@@ -90,11 +90,16 @@ export async function getCurrentAdmin(): Promise<AdminUser | null> {
   const token = cookieStore.get(ADMIN_COOKIE)?.value;
   const payload = verifyToken(token);
   if (!payload || payload.role !== "admin") return null;
+  const db = readDb();
+  const admin = (db.admins || []).find(
+    (a) => a.email.trim().toLowerCase() === payload.sub.trim().toLowerCase()
+  );
+  if (!admin || !admin.active) return null;
   return {
-    id: "admin-1",
-    nama: "Super Admin Dishub",
-    email: payload.sub,
-    role_label: "Bidang Pengendalian Dishub",
+    id: admin.id,
+    nama: admin.nama,
+    email: admin.email,
+    role_label: admin.role_label,
   };
 }
 

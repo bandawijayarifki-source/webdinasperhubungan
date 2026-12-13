@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, createAdminSessionToken, getCurrentAdmin } from "@/lib/auth";
-import { appendAuditLog, updateDb } from "@/lib/store";
-
-const DEMO_ADMIN_EMAIL = "superadmin@dishub.bandarlampungkota.go.id";
-const DEMO_ADMIN_PASS = "DishubBL2026!";
-const DEMO_ADMIN_2FA = "749201";
+import {
+  ADMIN_COOKIE,
+  createAdminSessionToken,
+  getCurrentAdmin,
+  sanitizeAdminAccount,
+  verifyPassword,
+} from "@/lib/auth";
+import { appendAuditLog, readDb, updateDb } from "@/lib/store";
 
 export async function GET() {
   const admin = await getCurrentAdmin();
@@ -23,40 +25,47 @@ export async function POST(req: NextRequest) {
     const password = body.password || "";
     const totp = (body.totp || "").trim();
 
-    if (email !== DEMO_ADMIN_EMAIL || password !== DEMO_ADMIN_PASS) {
+    const db = readDb();
+    const adminAccount = (db.admins || []).find(
+      (a) => a.email.trim().toLowerCase() === email
+    );
+
+    if (!adminAccount || !verifyPassword(password, adminAccount.password_hash)) {
       return NextResponse.json(
-        { error: "Email resmi instansi atau kata sandi Super Admin tidak sesuai." },
+        { error: "Email resmi instansi atau kata sandi Admin tidak sesuai." },
         { status: 401 }
       );
     }
 
-    if (!/^\d{6}$/.test(totp) || totp !== DEMO_ADMIN_2FA) {
+    if (!adminAccount.active) {
+      return NextResponse.json(
+        { error: "Akun Admin ini sedang dinonaktifkan." },
+        { status: 403 }
+      );
+    }
+
+    if (!/^\d{6}$/.test(totp) || totp !== adminAccount.totp_code) {
       return NextResponse.json(
         { error: "Kode verifikasi 2FA (Authenticator) 6 digit tidak valid." },
         { status: 401 }
       );
     }
 
-    updateDb((db) => {
-      appendAuditLog(db, {
-        admin_email: email,
+    updateDb((state) => {
+      appendAuditLog(state, {
+        admin_email: adminAccount.email,
         action: "LOGIN_ADMIN",
-        entity: "SuperAdminSession",
+        entity: `AdminSession:${adminAccount.id}`,
         before_value: "unauthenticated",
         after_value: "authenticated (2FA verified)",
         ip_address: req.headers.get("x-forwarded-for") || "127.0.0.1",
       });
     });
 
-    const token = createAdminSessionToken(email);
+    const token = createAdminSessionToken(adminAccount.email);
     const res = NextResponse.json({
       ok: true,
-      admin: {
-        id: "admin-1",
-        nama: "Super Admin Dishub",
-        email,
-        role_label: "Bidang Pengendalian Dishub",
-      },
+      admin: sanitizeAdminAccount(adminAccount),
     });
     res.cookies.set(ADMIN_COOKIE, token, {
       httpOnly: true,

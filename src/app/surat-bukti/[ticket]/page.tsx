@@ -144,7 +144,7 @@ export default async function SuratBuktiPage({
             <tbody>
               <tr>
                 <td className="border border-slate-300 bg-[#F4F6F8] px-3 py-2 font-bold text-[#173B67] w-48">
-                  Nomor Kasus / Tiket
+                  Nomor Kasus / Laporan
                 </td>
                 <td className="border border-slate-300 px-3 py-2 font-mono font-extrabold text-[#173B67]">
                   {complaint.ticket_number}

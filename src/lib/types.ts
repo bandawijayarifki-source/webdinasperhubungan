@@ -1,4 +1,11 @@
 export type ComplaintStatus =
+  | "Baru"
+  | "Diverifikasi"
+  | "Diteruskan ke Petugas"
+  | "Dalam Penanganan"
+  | "Menunggu Validasi"
+  | "Selesai"
+  | "Ditolak"
   | "Draf"
   | "Menunggu"
   | "Verifikasi"
@@ -7,12 +14,11 @@ export type ComplaintStatus =
   | "Proses"
   | "Tindak Lanjut"
   | "Validasi"
-  | "Selesai"
-  | "Ditolak"
   | "Perlu Dilengkapi"
   | "Duplikat";
 
 export type PrivacyLevel = "public" | "private";
+export type LocationSource = "sherlok_gps" | "manual_pin";
 
 export interface CitizenUser {
   id: string;
@@ -43,6 +49,13 @@ export interface AdminUser {
   role_label: string;
 }
 
+export interface AdminAccount extends AdminUser {
+  password_hash: string;
+  totp_code: string;
+  active: boolean;
+  created_at: string;
+}
+
 export interface ComplaintMedia {
   id: string;
   complaint_id: string;
@@ -61,7 +74,7 @@ export interface ComplaintTimelineItem {
   note_public: string;
   note_internal?: string;
   actor_name: string;
-  actor_role: "Masyarakat" | "Super Admin Dishub" | "Sistem";
+  actor_role: "Masyarakat" | "Super Admin Dishub" | "Petugas Lapangan" | "Sistem";
   created_at: string;
 }
 
@@ -73,6 +86,7 @@ export interface AssignmentInfo {
   assigned_at: string;
   target_at: string;
   note: string;
+  instruction?: string;
 }
 
 export interface ComplaintFeedback {
@@ -97,6 +111,9 @@ export interface Complaint {
   road_corridor: string;
   latitude: number;
   longitude: number;
+  location_source?: LocationSource;
+  location_accuracy_m?: number;
+  location_shared_at?: string;
   privacy_level: PrivacyLevel;
   status: ComplaintStatus;
   duplicate_of?: string;
@@ -232,6 +249,7 @@ export interface HelpTicket {
 
 export interface DatabaseState {
   users: CitizenUser[];
+  admins: AdminAccount[];
   complaints: Complaint[];
   field_teams: FieldTeam[];
   categories: Category[];

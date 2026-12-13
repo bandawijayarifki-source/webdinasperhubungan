@@ -51,7 +51,7 @@ export default function LoketDishubPage() {
                   <div className="font-semibold text-[#173B67]">Yang Perlu Disiapkan</div>
                   <p className="text-xs text-slate-600 mt-0.5">
                     Nomor HP aktif, lokasi kejadian, dan foto pendukung (jika ada) untuk didaftarkan ke
-                    nomor tiket LAPORPARKIR BL.
+                    nomor laporan LAPORPARKIR BL.
                   </p>
                 </div>
               </div>
@@ -71,7 +71,7 @@ export default function LoketDishubPage() {
                   },
                   {
                     no: "03",
-                    text: "Anda menerima struk/nomor tiket resmi (LPB-2026-xxxxx) untuk dilacak kapan saja melalui portal web.",
+                    text: "Anda menerima struk/nomor laporan resmi (LPB-2026-xxxxx) untuk dilacak kapan saja melalui portal web.",
                   },
                 ].map((step) => (
                   <div key={step.no} className="flex items-start gap-3 bg-white p-3.5 rounded-xl border border-slate-200">

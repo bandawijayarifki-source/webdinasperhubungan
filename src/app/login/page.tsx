@@ -8,13 +8,16 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   Mail,
+  ShieldAlert,
   ShieldCheck,
   UserPlus,
+  Users,
   X,
 } from "lucide-react";
-import { DualBrandLockup, ServiceIllustration } from "@/components/BrandLogos";
+import { DualBrandLockup } from "@/components/BrandLogos";
 
 interface GoogleAccountOption {
   id: string;
@@ -58,11 +61,18 @@ function GoogleIcon({ className = "w-4 h-4" }: { className?: string }) {
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/";
+  const initialMode =
+    searchParams.get("mode") === "admin" || (searchParams.get("next") || "").startsWith("/admin")
+      ? "admin"
+      : "citizen";
+  const nextUrl = searchParams.get("next") || (initialMode === "admin" ? "/admin" : "/");
 
+  const [portalMode, setPortalMode] = useState<"citizen" | "admin">(initialMode);
   const [identifier, setIdentifier] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [totp, setTotp] = useState("");
+  const [requires2FA, setRequires2FA] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +86,23 @@ function LoginContent() {
   const [newGoogleEmail, setNewGoogleEmail] = useState("");
   const [newGoogleName, setNewGoogleName] = useState("");
 
+  const switchMode = (mode: "citizen" | "admin") => {
+    setPortalMode(mode);
+    setError(null);
+    setRequires2FA(mode === "admin");
+    if (mode === "citizen") {
+      setTotp("");
+    }
+  };
+
+  const fillDemoAdmin = () => {
+    setIdentifier("superadmin@dishub.bandarlampungkota.go.id");
+    setLoginPassword("DishubBL2026!");
+    setTotp("749201");
+    setRequires2FA(true);
+    setError(null);
+  };
+
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -84,14 +111,32 @@ function LoginContent() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password: loginPassword }),
+        body: JSON.stringify({
+          identifier,
+          password: loginPassword,
+          totp: portalMode === "admin" || requires2FA ? totp : undefined,
+          portalMode,
+        }),
       });
       const data = await res.json();
+      if (data.requires2FA) {
+        setPortalMode("admin");
+        setRequires2FA(true);
+        setLoading(false);
+        return;
+      }
       if (!res.ok) {
         setError(data.error || "Gagal masuk akun.");
+      } else if (data.role === "admin") {
+        window.dispatchEvent(new Event("laporparkir:user-updated"));
+        const target = searchParams.get("next") || data.redirectTo || "/admin";
+        router.push(target);
+        router.refresh();
       } else if (data.needsProfileCompletion) {
+        window.dispatchEvent(new Event("laporparkir:user-updated"));
         router.push("/daftar");
       } else {
+        window.dispatchEvent(new Event("laporparkir:user-updated"));
         router.push(nextUrl);
         router.refresh();
       }
@@ -152,129 +197,179 @@ function LoginContent() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F6F8]">
-      {/* Top bar */}
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between text-xs sm:text-sm">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 font-semibold text-[#173B67] hover:text-[#245A91]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Beranda</span>
-          </Link>
-          <span className="text-slate-500 font-medium">
-            Portal Layanan Masyarakat • Kota Bandar Lampung
-          </span>
+    <div className="min-h-screen flex items-center justify-center bg-[#F4F6F8] p-4">
+      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5">
+        <div className="pb-4 border-b border-slate-100 flex justify-center">
+          <DualBrandLockup compact />
         </div>
-      </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Left info + illustration */}
-        <div className="lg:col-span-6 space-y-5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF3FB] text-[#173B67] text-xs font-bold border border-blue-200">
-            <ShieldCheck className="w-4 h-4 text-[#21865B]" />
-            Akses Resmi Masyarakat
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#173B67] leading-tight">
-            Sampaikan Pengaduan dengan Akun Terverifikasi
+        <div className="text-center">
+          <h1 className="text-xl font-extrabold text-[#173B67]">
+            Portal Masuk LAPORPARKIR BL
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-            Masuk menggunakan email atau nomor HP dan kata sandi akun terdaftar (atau Akun Google)
-            untuk membuat laporan baru, memantau riwayat pengaduan Anda, serta menerima pembaruan
-            tindak lanjut dari Dishub Bandar Lampung.
+          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+            Satu portal terpadu untuk akun Masyarakat Pelapor dan Admin Dishub.
           </p>
-
-          <ServiceIllustration variant="login" />
-
-          <div className="rounded-xl bg-white border border-slate-200 p-4 text-xs text-slate-600 flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-[#21865B] shrink-0 mt-0.5" />
-            <span>
-              Identitas pelapor dan nomor HP dilindungi sesuai kebijakan privasi dan tidak
-              ditampilkan pada peta atau pelacakan publik.
-            </span>
-          </div>
         </div>
 
-        {/* Right auth card */}
-        <div className="lg:col-span-6">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
-            <div className="pb-5 border-b border-slate-100">
-              <DualBrandLockup />
+        {/* Role Switcher */}
+        <div
+          className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F4F6F8] border border-slate-200"
+          role="tablist"
+          aria-label="Pilih tipe akun"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={portalMode === "citizen"}
+            onClick={() => switchMode("citizen")}
+            className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              portalMode === "citizen"
+                ? "bg-white text-[#173B67] shadow-2xs border border-slate-200"
+                : "text-slate-600 hover:text-[#173B67]"
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Masyarakat</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={portalMode === "admin"}
+            onClick={() => switchMode("admin")}
+            className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              portalMode === "admin"
+                ? "bg-[#173B67] text-white shadow-2xs"
+                : "text-slate-600 hover:text-[#173B67]"
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Admin Dishub</span>
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-[#C43D3D]">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handlePasswordLogin} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-[#173B67] mb-1.5">
+              {portalMode === "admin"
+                ? "Email Resmi Instansi Dishub"
+                : "Email atau Nomor HP Terdaftar"}
+            </label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type={portalMode === "admin" ? "email" : "text"}
+                required
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder={
+                  portalMode === "admin"
+                    ? "superadmin@dishub.bandarlampungkota.go.id"
+                    : "Contoh: nama@email.com atau 081234567890"
+                }
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm text-[#173B67]"
+              />
             </div>
+          </div>
 
-            <div>
-              <h2 className="text-xl font-extrabold text-[#173B67]">Masuk ke LAPORPARKIR BL</h2>
-              <p className="text-sm text-slate-600 mt-1">
-                Masukkan email atau nomor HP beserta kata sandi akun Anda untuk masuk.
-              </p>
-            </div>
-
-            {error && (
-              <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-[#C43D3D]">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handlePasswordLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-[#173B67] mb-1.5">
-                  Email atau Nomor HP Terdaftar
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="Contoh: nama@email.com atau 081234567890"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm text-[#173B67]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#173B67] mb-1.5">
-                  Kata Sandi
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showLoginPassword ? "text" : "password"}
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Masukkan kata sandi akun Anda"
-                    className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#173B67]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowLoginPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    aria-label={showLoginPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
-                  >
-                    {showLoginPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
+          <div>
+            <label className="block text-xs font-bold text-[#173B67] mb-1.5">
+              Kata Sandi
+            </label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type={showLoginPassword ? "text" : "password"}
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Masukkan kata sandi akun Anda"
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#173B67]"
+              />
               <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 rounded-xl bg-[#173B67] hover:bg-[#245A91] text-white font-bold text-sm cursor-pointer disabled:opacity-60"
+                type="button"
+                onClick={() => setShowLoginPassword((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label={showLoginPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
               >
-                {loading ? "Memproses..." : "Masuk Akun"}
+                {showLoginPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
-            </form>
+            </div>
+          </div>
 
+          {(portalMode === "admin" || requires2FA) && (
+            <div>
+              <label className="block text-xs font-bold text-[#173B67] mb-1.5">
+                Kode Verifikasi 2FA (Authenticator 6 Digit)
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={totp}
+                  onChange={(e) => setTotp(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Masukkan 6 digit kode 2FA"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold tracking-widest text-[#173B67]"
+                />
+              </div>
+            </div>
+          )}
+
+          {portalMode === "admin" && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-950 space-y-2">
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 text-[#D98B16] shrink-0 mt-0.5" />
+                <div>
+                  <strong>Akun Demo Super Admin Dishub:</strong>
+                  <br />
+                  Email: <code>superadmin@dishub.bandarlampungkota.go.id</code>
+                  <br />
+                  Sandi: <code>DishubBL2026!</code> • 2FA: <code>749201</code>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={fillDemoAdmin}
+                className="px-2.5 py-1 rounded-lg bg-amber-200/70 hover:bg-amber-200 text-[#173B67] font-bold text-[11px] cursor-pointer"
+              >
+                Isi Otomatis Akun Demo Admin
+              </button>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-3 rounded-xl bg-[#173B67] hover:bg-[#245A91] text-white font-bold text-sm cursor-pointer disabled:opacity-60"
+          >
+            {loading
+              ? "Memproses..."
+              : portalMode === "admin" || requires2FA
+                ? "Masuk ke Panel Admin Dishub"
+                : "Masuk Akun"}
+          </button>
+        </form>
+
+        {portalMode === "citizen" && (
+          <>
             <div className="relative flex py-1 items-center">
               <div className="flex-grow border-t border-slate-200" />
-              <span className="flex-shrink mx-3 text-xs text-slate-400">atau masuk menggunakan</span>
+              <span className="flex-shrink mx-3 text-xs text-slate-400">
+                atau masuk menggunakan
+              </span>
               <div className="flex-grow border-t border-slate-200" />
             </div>
 
@@ -288,37 +383,21 @@ function LoginContent() {
               <span>Masuk dengan Akun Google</span>
             </button>
 
-            <div className="pt-2 text-center text-xs text-slate-500 space-y-2">
-              <p>
-                Belum memiliki akun?{" "}
-                <Link
-                  href="/daftar"
-                  className="font-bold text-[#245A91] hover:underline"
-                >
-                  Daftar Akun Baru
-                </Link>
-              </p>
-              <div className="flex items-center justify-center gap-3">
-                <Link href="/privasi" className="hover:text-[#173B67] underline">
-                  Kebijakan Privasi
-                </Link>
-                <span>•</span>
-                <Link href="/kanal-resmi/pusat-bantuan" className="hover:text-[#173B67] underline">
-                  Bantuan Pengguna
-                </Link>
-              </div>
-              <div className="pt-3 border-t border-slate-100">
-                <Link
-                  href="/admin/login"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#173B67] hover:text-[#245A91] underline"
-                >
-                  Petugas / Pengelola Dishub? Masuk ke Portal Super Admin Dishub →
-                </Link>
-              </div>
-            </div>
-          </div>
+            <p className="text-center text-xs text-slate-500 pt-1">
+              Belum memiliki akun?{" "}
+              <Link href="/daftar" className="font-bold text-[#245A91] hover:underline">
+                Daftar Akun Baru
+              </Link>
+            </p>
+          </>
+        )}
+
+        <div className="pt-2 border-t border-slate-100 text-center">
+          <Link href="/" className="text-xs font-semibold text-[#245A91] hover:underline">
+            ← Kembali ke Beranda Portal
+          </Link>
         </div>
-      </main>
+      </div>
 
       {/* Google Account Chooser & Add Account Modal */}
       {showGoogleModal && (

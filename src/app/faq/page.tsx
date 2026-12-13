@@ -41,7 +41,7 @@ export default function FaqPage() {
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             Temukan jawaban mengenai tata cara pelaporan, pendaftaran akun, privasi pelapor, dan
-            pelacakan tiket.
+            pelacakan laporan.
           </p>
         </div>
 

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  ADMIN_COOKIE,
   CITIZEN_COOKIE,
+  getCurrentAdmin,
   getCurrentCitizen,
   normalizePhone,
   sanitizeCitizenUser,
@@ -8,8 +10,8 @@ import {
 import { updateDb } from "@/lib/store";
 
 export async function GET() {
-  const user = await getCurrentCitizen();
-  return NextResponse.json({ user });
+  const [user, admin] = await Promise.all([getCurrentCitizen(), getCurrentAdmin()]);
+  return NextResponse.json({ user, admin });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -115,8 +117,14 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
+  const role = req.nextUrl.searchParams.get("role");
   const res = NextResponse.json({ ok: true });
-  res.cookies.delete(CITIZEN_COOKIE);
+  if (role !== "admin") {
+    res.cookies.delete(CITIZEN_COOKIE);
+  }
+  if (role !== "citizen") {
+    res.cookies.delete(ADMIN_COOKIE);
+  }
   return res;
 }
